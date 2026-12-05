@@ -945,6 +945,22 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   IDOR фото: 401 без токена / 404 чужой JWT / 200 участнику; `EXPLAIN` подтвердил индексы.
   Jest 56 сьютов / 560 тестов, регрессия 76/76, `tsc` 0. Спеке S3 и открытым пунктам —
   `docs/PRICING.md` §13 и новый `docs/S3-MIGRATION.md`.
+- §238 — **S3-адаптер фото (№410, 05.12.2026)**: `STORAGE_BACKEND=disk|s3` (дефолт `disk` —
+  продукт не изменился), `S3PhotoStorage` на `@aws-sdk/client-s3` (Timeweb: `s3.twcstorage.ru`,
+  регион `ru-1`, `forcePathStyle`) и `RoutedPhotoStorage` — **dual-read по форме ключа**
+  (`accounts/…` → S3, `YYYY/MM/…` → диск), поэтому откат на диск работает без передеплоя кода.
+  Ключи `accounts/{accountId}/objects/{objectId}/{uuid}.jpg` + `-thumb` (uuid общий; `photoId`
+  в ключе не используется — файл пишется до INSERT, `CopyObject` не нужен). Миграция
+  `20261205120654_photo_storage_keys` — только `ADD COLUMN` (`storageKey`, `thumbKey`,
+  `thumbBytes`); 20 старых фото не тронуты (`storageKey IS NULL` = диск). Квота объёма теперь
+  считает миниатюру: `photos.service` — `ceil((size+thumbBytes)/1 МБ)`, `BillingService` —
+  `sum(sizeBytes)+sum(thumbBytes)`. Скрипты: `npm run photos:to-s3` (sha256 + размер, сверка
+  `HeadObject`, идемпотентно по `storageKey IS NULL`, `--prune` только вручную) и
+  `npm run photos:sweep` (сироты после cascade-удаления + проверка «есть в БД, нет в бакете»).
+  Без `S3_*` при `STORAGE_BACKEND=s3` приложение падает на старте с перечнем переменных, а скрипт
+  выходит с кодом 2. Проверки: Jest 56 / 580 passed (+20 тестов), регрессия 76/76, `tsc` 0,
+  база 4/18/484, `*@local.test` = 0. Живьём не проверено: ни одного PUT в S3 и редеплой-теста не
+  было — ключей ещё нет. Решения и расхождения со спекой — `docs/S3-MIGRATION.md` §8.
 
 
 

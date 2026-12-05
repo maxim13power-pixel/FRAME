@@ -25,9 +25,11 @@ const createPrisma = () => ({
   $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
 });
 const createStorage = () => ({
-  save: jest.fn(),
-  read: jest.fn(),
-  remove: jest.fn(),
+  // ⭐ №410: куда пишем новые файлы; чтение — по форме ключа
+  backend: 'disk' as 'disk' | 's3',
+  save: jest.fn().mockResolvedValue(undefined),
+  read: jest.fn().mockResolvedValue(Buffer.from('')),
+  remove: jest.fn().mockResolvedValue(undefined),
 });
 
 describe('PhotosService', () => {
@@ -397,5 +399,141 @@ describe('PhotosService', () => {
       await expect(service.recent(7)).resolves.toEqual([]);
       expect(prisma.materialPhoto.findMany).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('PhotosService — S3 и dual-read (⭐ №410)', () => {
+  const thumbJpeg = Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 1,
+  ]);
+  const S3_FULL =
+    'accounts/45/objects/12/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg';
+  const S3_THUMB =
+    'accounts/45/objects/12/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa-thumb.jpg';
+
+  const row = {
+    id: 9,
+    comment: null,
+    createdAt: new Date('2026-12-05T10:00:00.000Z'),
+    createdById: 7,
+    mimeType: 'image/jpeg',
+    sizeBytes: jpeg.length,
+    width: null,
+    height: null,
+    thumbName: null,
+  };
+
+  const makePrisma = () => {
+    const p = createPrisma() as any;
+    p.$transaction = jest.fn(async (cb: any) => cb(p));
+    p.$executeRaw = jest.fn().mockResolvedValue(1);
+    p.material.findUnique.mockResolvedValue({
+      projectId: 10,
+      project: { objectId: 5 },
+    });
+    p.objectAccess.findMany.mockResolvedValue([
+      { id: 1, role: 'FOREMAN', hidePrices: false, revokedAt: null, projectId: null },
+    ]);
+    p.user.findMany.mockResolvedValue([]);
+    p.materialPhoto.create.mockResolvedValue(row);
+    return p;
+  };
+
+  it('ключ S3 строится по аккаунту и объекту, миниатюра — тот же uuid', async () => {
+    const prisma = makePrisma();
+    const storage = createStorage();
+    storage.backend = 's3';
+    const service = new PhotosService(prisma as any, storage as any);
+
+    await service.upload(
+      42,
+      7,
+      { buffer: jpeg, size: jpeg.length },
+      { buffer: thumbJpeg },
+      {},
+    );
+
+    const data = prisma.materialPhoto.create.mock.calls[0][0].data;
+    expect(data.fileName).toMatch(/^accounts\/7\/objects\/5\/[0-9a-f-]{36}\.jpg$/);
+    expect(data.storageKey).toBe(data.fileName);
+    expect(data.thumbKey).toMatch(
+      /^accounts\/7\/objects\/5\/[0-9a-f-]{36}-thumb\.jpg$/,
+    );
+    // uuid общий: ключ миниатюры = ключ фото + «-thumb»
+    expect(data.thumbKey).toBe(data.fileName.replace(/\.jpg$/, '-thumb.jpg'));
+    expect(data.thumbBytes).toBe(thumbJpeg.length);
+    expect(storage.save).toHaveBeenCalledWith(data.fileName, jpeg);
+    expect(storage.save).toHaveBeenCalledWith(data.thumbKey, thumbJpeg);
+  });
+
+  it('квота объёма считается с миниатюрой по аккаунту владельца', async () => {
+    const prisma = makePrisma();
+    const storage = createStorage();
+    const billing = {
+      resolveProjectAccount: jest
+        .fn()
+        .mockResolvedValue({ accountId: 45, objectId: 5 }),
+    };
+    const limits = { assert: jest.fn().mockResolvedValue(undefined) };
+    const service = new PhotosService(
+      prisma as any,
+      storage as any,
+      billing as any,
+      limits as any,
+    );
+
+    await service.upload(
+      42,
+      7,
+      { buffer: jpeg, size: jpeg.length },
+      { buffer: thumbJpeg },
+      {},
+    );
+
+    expect(limits.assert).toHaveBeenCalledWith(45, 'photos');
+    // 12 байт фото + 7 байт миниатюры → минимум 1 МБ, но не меньше 1
+    expect(limits.assert).toHaveBeenCalledWith(45, 'storage', 1);
+  });
+
+  it('readFile предпочитает storageKey дисковому fileName', async () => {
+    const prisma = makePrisma();
+    const storage = createStorage();
+    const service = new PhotosService(prisma as any, storage as any);
+    prisma.materialPhoto.findUnique.mockResolvedValue({
+      id: 3,
+      materialId: 42,
+      fileName: '2026/11/legacy.jpg',
+      thumbName: '2026/11/legacy-thumb.jpg',
+      storageKey: S3_FULL,
+      thumbKey: S3_THUMB,
+      mimeType: 'image/jpeg',
+    });
+
+    await service.readFile(3, 7, 'full');
+    expect(storage.read).toHaveBeenCalledWith(S3_FULL);
+
+    await service.readFile(3, 7, 'thumb');
+    expect(storage.read).toHaveBeenCalledWith(S3_THUMB);
+  });
+
+  it('удаление идёт по S3-ключам, дисковые не трогаются', async () => {
+    const prisma = makePrisma();
+    const storage = createStorage();
+    const service = new PhotosService(prisma as any, storage as any);
+    prisma.materialPhoto.findUnique.mockResolvedValue({
+      id: 3,
+      materialId: 42,
+      fileName: '2026/11/legacy.jpg',
+      thumbName: '2026/11/legacy-thumb.jpg',
+      storageKey: S3_FULL,
+      thumbKey: S3_THUMB,
+      createdById: 7,
+    });
+
+    await service.remove(3, 7);
+
+    expect(storage.remove).toHaveBeenCalledWith(S3_FULL);
+    expect(storage.remove).toHaveBeenCalledWith(S3_THUMB);
+    expect(storage.remove).not.toHaveBeenCalledWith('2026/11/legacy.jpg');
   });
 });

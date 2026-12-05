@@ -344,6 +344,14 @@ model MaterialPhoto {
   fileName    String
   /// Ключ миниатюры 320 px (клиент присылает вместе с фото, может отсутствовать)
   thumbName   String?
+  /// ⭐ №410: ключ файла в S3 `accounts/{accountId}/objects/{objectId}/{uuid}.jpg`.
+  /// NULL → файл на локальном диске (ключ в fileName). Заполняет загрузка при
+  /// STORAGE_BACKEND=s3 или скрипт migrate-photos-to-s3.js.
+  storageKey  String?
+  /// ⭐ №410: ключ миниатюры в S3 (`…-thumb.jpg`); NULL → thumbName на диске
+  thumbKey    String?
+  /// ⭐ №410: размер миниатюры в байтах — входит в квоту объёма вместе с sizeBytes
+  thumbBytes  Int?
   mimeType    String    @default("image/jpeg")
   sizeBytes   Int
   width       Int?

@@ -26,7 +26,7 @@ import {
 } from '../auth/access-scope';
 import { PHOTO_STORAGE } from './photo-storage';
 import type { PhotoStorage } from './photo-storage';
-import { buildPhotoKey } from './photo-storage';
+import { buildPhotoKey, buildS3PhotoKey, newPhotoUuid } from './photo-storage';
 import {
   PHOTO_MAX_BYTES,
   PHOTO_THUMB_MAX_BYTES,
@@ -130,8 +130,11 @@ export class PhotosService {
     @Optional() private readonly limits?: LimitsService,
   ) {}
 
-  /** Доступ к материалу по той же модели, что в MaterialsService. */
-  private async materialAccess(materialId: number, userId: number) {
+  /**
+   * Доступ к материалу по той же модели, что в MaterialsService.
+   * ⭐ №410: заодно отдаём objectId — он нужен в ключе S3.
+   */
+  private async materialScope(materialId: number, userId: number) {
     const material = await this.prisma.material.findUnique({
       where: { id: materialId },
       select: { projectId: true, project: { select: { objectId: true } } },
@@ -145,7 +148,15 @@ export class PhotosService {
     );
     if (!access) throw new NotFoundException('Материал не найден');
     assertAccessActive(access);
-    return access;
+    return {
+      access,
+      projectId: material.projectId,
+      objectId: material.project.objectId,
+    };
+  }
+
+  private async materialAccess(materialId: number, userId: number) {
+    return (await this.materialScope(materialId, userId)).access;
   }
 
   /** Список фото материала (свежие сверху) + имя автора. */
@@ -253,26 +264,25 @@ export class PhotosService {
     thumb: UploadedImage | undefined,
     body: { comment?: unknown; width?: unknown; height?: unknown },
   ): Promise<PhotoListItemDto> {
-    const access = await this.materialAccess(materialId, userId);
+    const { access, projectId, objectId } = await this.materialScope(
+      materialId,
+      userId,
+    );
     if (access.role === 'VIEWER') {
       throw new ForbiddenException('Наблюдатель не может добавлять фото');
     }
     // ⭐ №407/№409: лимит фото по тарифу — слоты на Free, объём на платных.
-    // Квота аккаунта владельца объекта, а не автора загрузки.
+    // Квота аккаунта владельца объекта, а не автора загрузки. ⭐ №410: этот же
+    // аккаунт попадает в ключ S3 accounts/{accountId}/objects/{objectId}/…
     let photoAccountId = userId;
-    if (this.billing && this.limits) {
-      const material = await this.prisma.material.findUnique({
-        where: { id: materialId },
-        select: { projectId: true },
-      });
-      if (material) {
-        const scope = await this.billing.resolveProjectAccount(userId, material.projectId);
-        photoAccountId = scope?.accountId ?? userId;
-        // быстрая проверка ДО записи файлов, чтобы не плодить мусор;
-        // окончательная — в транзакции ниже, под advisory-блокировкой аккаунта
-        await this.limits.assert(photoAccountId, 'photos');
-      }
+    if (this.billing) {
+      const scope = await this.billing.resolveProjectAccount(userId, projectId);
+      photoAccountId = scope?.accountId ?? userId;
     }
+    // быстрая проверка ДО записи файлов, чтобы не плодить мусор;
+    // окончательная — в транзакции ниже, под advisory-блокировкой аккаунта
+    if (this.limits) await this.limits.assert(photoAccountId, 'photos');
+
     if (!file?.buffer?.length) {
       throw new BadRequestException('Не передан файл фото');
     }
@@ -288,50 +298,69 @@ export class PhotosService {
     const width = parseDimension(body?.width);
     const height = parseDimension(body?.height);
     const thumbnail = this.validateThumb(thumb);
+    const thumbBytes = thumbnail?.size ?? 0;
 
     const now = new Date();
-    const fileName = buildPhotoKey(now, extensionForMime(mime));
+    // ⭐ №410: UUID общий для файла и миниатюры; при s3 ключ строится по аккаунту
+    // и объекту (photoId ещё не существует — файл пишем до INSERT).
+    const isS3 = this.storage.backend === 's3';
+    const photoUuid = newPhotoUuid();
+    const fileName = isS3
+      ? buildS3PhotoKey(
+          photoAccountId,
+          objectId,
+          photoUuid,
+          extensionForMime(mime),
+        )
+      : buildPhotoKey(now, extensionForMime(mime));
     let thumbName: string | null = null;
+    let thumbKey: string | null = null;
     await this.storage.save(fileName, file.buffer);
     try {
       if (thumbnail) {
-        thumbName = buildPhotoKey(now, extensionForMime(thumbnail.mime));
+        thumbName = isS3
+          ? buildS3PhotoKey(
+              photoAccountId,
+              objectId,
+              photoUuid,
+              extensionForMime(thumbnail.mime),
+              'thumb',
+            )
+          : buildPhotoKey(now, extensionForMime(thumbnail.mime));
+        if (isS3) thumbKey = thumbName;
         await this.storage.save(thumbName, thumbnail.buffer);
       }
+      const photoData = {
+        materialId,
+        fileName,
+        thumbName,
+        // ⭐ №410: storageKey != null → файл в S3 (dual-read), иначе диск (fileName)
+        storageKey: isS3 ? fileName : null,
+        thumbKey,
+        thumbBytes: thumbBytes > 0 ? thumbBytes : null,
+        mimeType: mime,
+        sizeBytes: size,
+        width,
+        height,
+        comment,
+        createdById: userId,
+      };
+      // квота объёма — вместе с миниатюрой (⭐ №410)
+      const storageMb = Math.max(1, Math.ceil((size + thumbBytes) / (1024 * 1024)));
       const created = this.limits
         ? await this.prisma.$transaction(async (tx) => {
             // ⭐ №409: advisory-блокировка аккаунта — два параллельных upload не дадут
             // 6 фото на Free (лимит 5). Проверка повторяется уже под блокировкой.
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${photoAccountId}`}))`;
             await this.limits!.assert(photoAccountId, 'photos');
-            await this.limits!.assert(photoAccountId, 'storage', Math.max(1, Math.ceil(size / (1024 * 1024))));
+            await this.limits!.assert(photoAccountId, 'storage', storageMb);
             return tx.materialPhoto.create({
-              data: {
-                materialId,
-                fileName,
-                thumbName,
-                mimeType: mime,
-                sizeBytes: size,
-                width,
-                height,
-                comment,
-                createdById: userId,
-              },
+              data: photoData,
               select: PHOTO_SELECT,
             });
           })
         : await this.prisma.materialPhoto.create({
-            data: {
-              materialId,
-              fileName,
-              thumbName,
-              mimeType: mime,
-              sizeBytes: size,
-              width,
-              height,
-              comment,
-              createdById: userId,
-            },
+            data: photoData,
             select: PHOTO_SELECT,
           });
       const [dto] = await this.withAuthors([created as PhotoRow]);
@@ -344,10 +373,10 @@ export class PhotosService {
     }
   }
 
-  /** Проверка миниатюры до записи на диск (битый/огромный thumb не сохраняем). */
+  /** Проверка миниатюры до записи в хранилище (битый/огромный thumb не сохраняем). */
   private validateThumb(
     thumb: UploadedImage | undefined,
-  ): { buffer: Buffer; mime: AllowedImageMime } | null {
+  ): { buffer: Buffer; size: number; mime: AllowedImageMime } | null {
     if (!thumb?.buffer?.length) return null;
     const size = thumb.size ?? thumb.buffer.length;
     if (size > PHOTO_THUMB_MAX_BYTES) {
@@ -357,7 +386,7 @@ export class PhotosService {
     if (!mime) {
       throw new BadRequestException('Миниатюра не является изображением');
     }
-    return { buffer: thumb.buffer, mime };
+    return { buffer: thumb.buffer, size, mime };
   }
 
   /** Файл фото: полный или миниатюра. Чужой объект → 404. */
@@ -373,14 +402,20 @@ export class PhotosService {
         materialId: true,
         fileName: true,
         thumbName: true,
+        // ⭐ №410: dual-read — S3-ключи приоритетнее дисковых
+        storageKey: true,
+        thumbKey: true,
         mimeType: true,
       },
     });
     if (!photo) throw new NotFoundException('Фото не найдено');
     await this.materialAccess(photo.materialId, userId);
 
-    const useThumb = variant === 'thumb' && Boolean(photo.thumbName);
-    const key = useThumb ? (photo.thumbName as string) : photo.fileName;
+    const thumbKey = photo.thumbKey ?? photo.thumbName;
+    const useThumb = variant === 'thumb' && Boolean(thumbKey);
+    const key = useThumb
+      ? (thumbKey as string)
+      : (photo.storageKey ?? photo.fileName);
     const mimeType = useThumb
       ? mimeFromKey(key)
       : (photo.mimeType as AllowedImageMime);
@@ -407,6 +442,9 @@ export class PhotosService {
         materialId: true,
         fileName: true,
         thumbName: true,
+        // ⭐ №410: удаляем тот ключ, который реально записан
+        storageKey: true,
+        thumbKey: true,
         createdById: true,
       },
     });
@@ -426,9 +464,14 @@ export class PhotosService {
     }
 
     await this.prisma.materialPhoto.delete({ where: { id: photoId } });
-    await this.storage.remove(photo.fileName).catch(() => undefined);
-    if (photo.thumbName) {
-      await this.storage.remove(photo.thumbName).catch(() => undefined);
+    // ⭐ №410: удаляем ровно те ключи, что записаны (S3 приоритетнее диска).
+    // Неудалённый объект в S3 — сирота, её потом уберёт scripts/s3-sweep.js.
+    await this.storage
+      .remove(photo.storageKey ?? photo.fileName)
+      .catch(() => undefined);
+    const thumbKey = photo.thumbKey ?? photo.thumbName;
+    if (thumbKey) {
+      await this.storage.remove(thumbKey).catch(() => undefined);
     }
     return { ok: true };
   }

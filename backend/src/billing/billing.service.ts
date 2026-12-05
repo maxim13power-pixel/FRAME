@@ -169,7 +169,8 @@ export class BillingService {
       this.prisma.materialPhoto.aggregate({
         where: { material: { project: { objectId: { in: objectIds } } } },
         _count: { _all: true },
-        _sum: { sizeBytes: true },
+        // ⭐ №410: квота объёма — оригиналы + миниатюры (иначе миниатюры «бесплатны»)
+        _sum: { sizeBytes: true, thumbBytes: true },
       }),
       this.prisma.objectAccess.findMany({
         where: { objectId: { in: objectIds }, userId: { not: userId }, revokedAt: null },
@@ -185,7 +186,10 @@ export class BillingService {
       objects: objectIds.length,
       rows,
       photos: photoAgg._count._all,
-      storageMb: Math.round((photoAgg._sum.sizeBytes ?? 0) / (1024 * 1024)),
+      storageMb: Math.round(
+        ((photoAgg._sum.sizeBytes ?? 0) + (photoAgg._sum.thumbBytes ?? 0)) /
+          (1024 * 1024),
+      ),
       writers,
       viewers,
       pdfUsed,

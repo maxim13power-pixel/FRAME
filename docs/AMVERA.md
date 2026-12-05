@@ -40,6 +40,11 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
 | `PORT` | **`3000`** (должен совпадать с `run.containerPort`) |
 | `CORS_ORIGINS` | `https://frame-app.ru,https://www.frame-app.ru,https://<fe>.amvera.io` |
 | `FRONTEND_URL` | `https://frame-app.ru` (ссылки сброса пароля) |
+| `STORAGE_BACKEND` | `disk` на первом деплое (фото на диске теряются при пересборке — это и доказываем); `s3` — после переноса фото (№410) |
+| `S3_ENDPOINT` | `https://s3.twcstorage.ru` (Timeweb; ключи — только в панели, не в git) |
+| `S3_BUCKET` | имя приватного бакета |
+| `S3_REGION` | `ru-1` (значение по умолчанию) |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | ключи бакета; без них `STORAGE_BACKEND=s3` падает на старте с понятным текстом |
 | `SMARTCAPTCHA_SERVER_KEY` | серверный ключ Яндекс SmartCaptcha (без него prod-регистрация = 400) |
 | `SMTP_HOST` | `smtp.yandex.ru` |
 | `SMTP_PORT` | `465` (SSL) или `587` (STARTTLS) |

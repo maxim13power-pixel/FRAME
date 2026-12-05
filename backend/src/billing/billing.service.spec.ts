@@ -133,6 +133,34 @@ describe('BillingService (этап 0)', () => {
       });
     });
 
+    it('объём считается вместе с миниатюрами (⭐ №410)', async () => {
+      const prisma = {
+        objectAccess: {
+          findMany: jest
+            .fn()
+            .mockResolvedValueOnce([{ objectId: 10 }])
+            .mockResolvedValueOnce([]),
+        },
+        material: { count: jest.fn().mockResolvedValue(0) },
+        materialPhoto: {
+          aggregate: jest.fn().mockResolvedValue({
+            _count: { _all: 20 },
+            _sum: { sizeBytes: 1978703, thumbBytes: 208050 },
+          }),
+        },
+      };
+
+      const usage = await makeService(prisma).getUsage(7, null);
+
+      // 1 978 703 + 208 050 = 2 186 753 Б ≈ 2,09 МБ → 2 МБ
+      expect(usage.storageMb).toBe(2);
+      expect(prisma.materialPhoto.aggregate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _sum: { sizeBytes: true, thumbBytes: true },
+        }),
+      );
+    });
+
     it('без объектов не ходит в БД за строками и фото', async () => {
       const prisma = {
         objectAccess: { findMany: jest.fn().mockResolvedValue([]) },

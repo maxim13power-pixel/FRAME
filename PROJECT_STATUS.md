@@ -6812,4 +6812,53 @@ backend и frontend отвечают 200 (backend запускается как 
 с блокировками; синтетика шести стен не прогонялась; приглашения защищены in-process очередью
 (для multi-instance нужен DB-лок); S3 не реализован.
 
+## ⭐ №410 — S3-АДАПТЕР ФОТО, DUAL-READ И СКРИПТЫ МИГРАЦИИ (05.12.2026)
+
+ЧТО СДЕЛАНО (код; ключей S3 и стенда ещё нет — поэтому продукт не меняется):
+ • миграция `20261205120654_photo_storage_keys` — только `ADD COLUMN` в `material_photos`:
+   `storageKey String?`, `thumbKey String?`, `thumbBytes Int?`. Существующие 20 фото не трогались
+   (`storageKey IS NULL` → читаются с диска, `thumbBytes IS NULL` → в квоте 0);
+ • `photo-storage.ts`: `S3PhotoStorage` (`@aws-sdk/client-s3`, endpoint Timeweb, `region=ru-1`,
+   `forcePathStyle`), `RoutedPhotoStorage` — dual-read по **форме ключа**: `accounts/…` → S3,
+   `YYYY/MM/…` → диск. Запись — только в бэкенд из `STORAGE_BACKEND`; при `disk` S3-ключ
+   отклоняется (400), а не пишется «куда-нибудь»;
+ • `createPhotoStorage`: дефолт `disk` (прежний объект, поведение не изменилось); при
+   `STORAGE_BACKEND=s3` без `S3_*` — падение на старте с перечнем недостающих переменных;
+   при `disk` + заданных ключах — роутер, который умеет читать уже перенесённые файлы (откат);
+ • `photos.service.ts`: ключ `accounts/{accountId}/objects/{objectId}/{uuid}.jpg` (+ `-thumb`,
+   uuid общий), `accountId` — владелец объекта (`resolveProjectAccount`), `objectId` — из
+   материала (тот же запрос, что и раньше); `storageKey/thumbKey/thumbBytes` пишутся в той же
+   транзакции; `readFile`/`remove` берут `storageKey ?? fileName` и `thumbKey ?? thumbName`;
+ • квота объёма — вместе с миниатюрой (`ceil((size + thumbBytes)/1 МБ)`), `BillingService`
+   суммирует `sizeBytes + thumbBytes` (замер на базе: 1 978 703 Б оригиналов + 208 050 Б
+   миниатюр = 2,09 МБ; раньше миниатюры в квоту не входили вовсе);
+ • `scripts/migrate-photos-to-s3.js` (`npm run photos:to-s3`): `--dry-run`, `--limit`, `--prune`;
+   sha256 + размер локального файла и миниатюры, `PutObject` с метаданными `sha256`, сверка
+   `HeadObject` (размер + хеш), идемпотентность по `storageKey IS NULL`, локальные копии не
+   удаляются без `--prune`; без ключей выходит с кодом 2 и списком переменных;
+ • `scripts/s3-sweep.js` (`npm run photos:sweep`): объекты в бакете без строки в БД старше
+   N часов (сироты, в т.ч. после cascade-удаления) и обратная проверка «есть в БД, нет в бакете»
+   (exit 1); удаление только с `--prune`.
+
+ПРОВЕРКИ:
+ • `tsc --noEmit` — 0 ошибок; `npm run build` — ok, `node dist/main` → `/health` 200;
+ • Jest **56 сьютов / 580 passed / 1 todo** (было 560 passed): +20 тестов — S3-ключи и
+   path-traversal, `readS3Config`, `S3PhotoStorage` на подменном клиенте (save/read/remove,
+   `NoSuchKey`), dual-read роутера, fail-fast без ключей, загрузка в S3 (ключи + `thumbBytes`),
+   квота с миниатюрой по аккаунту владельца, удаление по S3-ключам, `storageMb` с миниатюрами;
+ • API-регрессия **76/76 ✅**, тестовые данные удалены;
+ • база после: **4 объекта / 18 проектов / 484 строки**, 20 фото, `storageKey IS NOT NULL` = 0,
+   `*@local.test` = 0;
+ • `node scripts/migrate-photos-to-s3.js --dry-run` без ключей → код 2 и текст
+   «не заданы переменные: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY».
+
+НЕ ДОВЕРЕНО: ни одного реального PUT в S3 не было (ключей нет) — скрипт и адаптер проверены
+только юнит-тестами с подменным клиентом; редеплой-тест (главный критерий) не выполнен;
+presigned URL не делали (GET остаётся через API); бэкап фото из бакета — отдельная задача.
+
+ЗАМЕЧАНИЯ: ключи — только в env (`.env` в .gitignore, в `.env.example` плейсхолдеры). Решение
+«без `photoId` в ключе» и `thumbBytes` зафиксированы в `docs/S3-MIGRATION.md` §8; `--prune`
+не запускать до решения по бэкапу фото (см. `docs/BACKUP.md`).
+
+
 
