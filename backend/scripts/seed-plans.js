@@ -12,8 +12,20 @@ const fs = require('fs');
 const path = require('path');
 
 const BACKEND = path.resolve(__dirname, '..');
-const env = fs.readFileSync(path.join(BACKEND, '.env'), 'utf8');
-process.env.DATABASE_URL = env.match(/DATABASE_URL\s*=\s*"?([^"\r\n]+)/)[1].trim();
+// ⭐ №410: на стенде/в контейнере backend/.env отсутствует (файл в .gitignore) —
+// DATABASE_URL приходит из переменных окружения. Файл читаем только как фолбэк.
+if (!process.env.DATABASE_URL) {
+  const envPath = path.join(BACKEND, '.env');
+  if (fs.existsSync(envPath)) {
+    const env = fs.readFileSync(envPath, 'utf8');
+    const match = env.match(/DATABASE_URL\s*=\s*"?([^"\r\n]+)/);
+    if (match) process.env.DATABASE_URL = match[1].trim();
+  }
+}
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL не задан (ни в окружении, ни в backend/.env)');
+  process.exit(2);
+}
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
