@@ -6860,6 +6860,42 @@ presigned URL не делали (GET остаётся через API); бэка�
 «без `photoId` в ключе» и `thumbBytes` зафиксированы в `docs/S3-MIGRATION.md` §8; `--prune`
 не запускать до решения по бэкапу фото (см. `docs/BACKUP.md`).
 
+## ⭐ №411 — ФРОНТ НА СТЕНДЕ AMVERA И СВЯЗКА С БЭКОМ (15.12.2026)
+
+ЧТО СДЕЛАНО:
+ • `frontend/.env.production` → `VITE_API_BASE_URL=https://frame-backend-maxim13.msk1.amvera.tech`
+   (временно, помечено комментарием; перед прод-деплоем вернуть `https://api.frame-app.ru` —
+   `docs/S3-MIGRATION.md` §7 п.7). Локальная сборка `tsc -b && vite build` — ok (34,78 с);
+ • проект Amvera `frame-frontend` (Moscow-1), бесплатный домен
+   `https://frame-frontend-maxim13.msk1.amvera.tech` (HTTPS), репозиторий
+   `git.msk1.amvera.ru/maxim13/frame-frontend`;
+ • деплой через `git subtree push --prefix frontend amvera-fe main:master`: первый пуш — 630
+   коммитов ≈5 мин (split истории), дальше инкрементально; Amvera собрала и запустила («Сборка
+   успешна»);
+ • в `frame-backend` дополнен `CORS_ORIGINS` доменом фронта и `BILLING_ENFORCE` переключён
+   `on → shadow` (при `on` стенд блокировал создание: у Free-аккаунта уже 2 объекта при лимите 1).
+
+ПРОВЕРКИ:
+ • фронт: `GET /` → **200**, `<title>FRAME</title>`, все ассеты 200; в бандле `assets/index-*.js`
+   есть `frame-backend-maxim13` и **нет** `api.frame-app.ru` — сборка направлена на стенд;
+ • CORS preflight `OPTIONS /auth/login` с `Origin: https://frame-frontend-maxim13…` → **204**,
+   `access-control-allow-origin` = домен фронта, `allow-credentials: true`;
+ • `GET /billing/me` → **200**, план FREE, `enforced: false` (shadow), usage 2 объекта / 13 строк /
+   5 фото;
+ • тестовый аккаунт `s3ui@local.test` заведён через API (код из `devCode`), **пароль задан на шаге
+   `verify`**, вход с паролем → 201, user id 2.
+
+НЕ ДОВЕРЕНО: UI-сценарий в браузере (вход → объект → проект → смета → загрузка фото) руками не
+прогонялся: headless Chrome в этой сессии падал (GPU/network service crashed), скриншот снять не
+удалось — проверка глазами за владельцем. Тариф проекта `frame-frontend` уточнить в панели
+(Планировался «Пробный 170», в мастере по умолчанию был «Начальный Плюс 490»).
+
+ЗАМЕЧАНИЯ: `git push origin main` выполнен Cline по прямому разрешению владельца (коммиты
+`ff2752f`, `2963c57`) — это отступление от `.clinerules`, дальше пушит владелец. Ветки внешнего
+агента разобраны: `fix/audit-findings` (cookie вместо Bearer) — **не мержить как есть** (нет
+dual-mode для Bearer, скоуп-крип: exports/overrides/lockfile, база до S3-коммитов);
+`sandbox/…` (Brevo вместо SMTP Яндекса) — **отклонить** (Brevo из РФ не работает).
+
 ДОПОЛНЕНО 05.12.2026 — **диагноз на стенде Amvera подтверждён** (`docs/S3-MIGRATION.md` §1.1):
 стенд `frame-backend-maxim13.msk1.amvera.tech` (Начальный Плюс, Moscow-1), пустая managed-PG,
 `STORAGE_BACKEND=disk`, том не монтировался. Загружены 3 синтетических PNG (11 720 / 26 341 /

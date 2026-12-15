@@ -969,6 +969,20 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   после пересборки — 200 и sha256 совпал 3/3; удаление фото даёт 404 на файл и освобождает слот.
   Осталось: приватность бакета (403 без подписи), concurrency-тест, перенос 20 фото (отложен
   вместе с данными), `NODE_ENV=production` + капча/SMTP, затем `BILLING_ENFORCE=shadow`.
+- §239 — **фронт на стенде Amvera и связка с бэком (№411, 15.12.2026)**: проект `frame-frontend`
+  (Moscow-1, бесплатный домен `frame-frontend-maxim13.msk1.amvera.tech`), деплой через
+  `git subtree push --prefix frontend amvera-fe main:master` (первый пуш разворачивает 630
+  коммитов ≈5 мин). `frontend/.env.production` временно указывает на стенд-бэк
+  (`frame-backend-maxim13.msk1.amvera.tech`) — помечено в файле и в `docs/S3-MIGRATION.md` §7 п.7.
+  В бэкенде домен фронта добавлен в `CORS_ORIGINS`, `BILLING_ENFORCE` переключён `on → shadow`
+  (в `on` стенд блокировал создание: Free-аккаунт уже имел 2 объекта при лимите 1). Проверено:
+  фронт 200 + `<title>FRAME</title>`, в бандле адрес стенд-бэка и нет `api.frame-app.ru`;
+  preflight `OPTIONS /auth/login` → 204 с `allow-origin` фронта и `allow-credentials: true`;
+  `/billing/me` → 200 FREE `enforced: false`; тестовый `s3ui@local.test` с паролем, вход 201.
+  UI-сценарий в браузере не прогонялся (headless Chrome падал) — проверка за владельцем.
+  Отдельно: `git push origin main` сделан Cline по разрешению владельца (`.clinerules` обойдён);
+  ветки внешнего агента `fix/audit-findings` (cookie вместо Bearer — нет dual-mode, скоуп-крип,
+  база до S3) и `sandbox/…` (Brevo вместо SMTP) — не приняты.
 
 
 
