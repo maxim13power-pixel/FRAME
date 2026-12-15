@@ -980,6 +980,9 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   preflight `OPTIONS /auth/login` → 204 с `allow-origin` фронта и `allow-credentials: true`;
   `/billing/me` → 200 FREE `enforced: false`; тестовый `s3ui@local.test` с паролем, вход 201.
   UI-сценарий в браузере не прогонялся (headless Chrome падал) — проверка за владельцем.
+  **Проверено владельцем 15.12.2026**: дашборд, фото с миниатюрами (S3), фиксации — всё работает;
+  тариф фронта снижен до «Пробного 170 ₽». В тот же день открылся внешний доступ к managed-PG
+  (`tcp-msk1:5432`), так что перенос 20 фото и дампа разблокирован.
   Отдельно: `git push origin main` сделан Cline по разрешению владельца (`.clinerules` обойдён);
   ветки внешнего агента `fix/audit-findings` (cookie вместо Bearer — нет dual-mode, скоуп-крип,
   база до S3) и `sandbox/…` (Brevo вместо SMTP) — не приняты.
