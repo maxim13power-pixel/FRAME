@@ -32,7 +32,11 @@ const argValue = (name, fallback) => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
 };
 const PRUNE = argv.includes('--prune');
-const HOURS = Math.max(0, Number(argValue('--older-than-hours', '24')) || 24);
+// ⭐ №410: `--older-than-hours 0` должен означать «без порога», а `0 || 24` давал 24.
+const hoursRaw = argValue('--older-than-hours', '24');
+const hoursParsed = Number(hoursRaw);
+const HOURS =
+  Number.isFinite(hoursParsed) && hoursParsed >= 0 ? hoursParsed : 24;
 
 const s3Config = () => {
   const required = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'];
