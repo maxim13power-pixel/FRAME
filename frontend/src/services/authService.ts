@@ -26,7 +26,7 @@ export const logoutAll = async () => {
 export const changePassword = async (
   currentPassword: string,
   newPassword: string,
-): Promise<{ access_token: string; user: unknown; message?: string }> => {
+): Promise<{ sessionExpiresAt: string; user: unknown; message?: string }> => {
   const response = await api.post('/auth/change-password', { currentPassword, newPassword });
   return response.data;
 };

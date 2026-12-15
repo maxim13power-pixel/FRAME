@@ -49,10 +49,7 @@ const PageLoader = () => (
 const AppRoutes = () => {
   useLocation();
   const navigate = useNavigate();
-  // ⭐ №210: token берём из контекста, а НЕ из localStorage на рендере.
-  // Раньше `getToken()` читался один раз: после login() в Register (без явного
-  // navigate) AppRoutes не перерисовывался, /register оставался на экране,
-  // человек жал «Подтвердить» повторно — а код уже израсходован (400).
+  // Состояние авторизации обновляется через AuthContext после входа и выхода.
   const { token } = useAuth();
 
   // ⭐ После логина возвращаем юзера на ссылку-приглашение (если он пришёл по ней)

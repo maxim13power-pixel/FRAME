@@ -35,8 +35,14 @@ export const safeGetString = (key: string, fallback = ''): string => {
   }
 };
 
-/** Текущий токен сессии (или null) — используется request-интерцептором api.ts */
-export const getToken = (): string | null => safeGetString(TOKEN_KEY, '') || null;
+/** Удаляет JWT, сохранённый прежними версиями приложения. */
+export const clearLegacyToken = (): void => {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Хранилище недоступно — старого токена нет в доступном клиентском контексте.
+  }
+};
 
 /** Полная очистка сессии — при logout и при ответе 401 от бэкенда */
 export const clearAuthStorage = (): void => {

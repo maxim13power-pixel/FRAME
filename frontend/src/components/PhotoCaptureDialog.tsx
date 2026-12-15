@@ -55,15 +55,23 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     urlsRef.current = [];
   };
 
-  useEffect(() => {
-    if (!open) {
-      revokeAll();
-      setItems([]);
-      setError('');
-      setPreparing(false);
-      setUploading(false);
-    }
-  }, [open]);
+  useEffect(
+    () => () => {
+      urlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      urlsRef.current = [];
+    },
+    [],
+  );
+
+  const handleClose = () => {
+    if (uploading || preparing) return;
+    revokeAll();
+    setItems([]);
+    setError('');
+    setPreparing(false);
+    setUploading(false);
+    onClose();
+  };
 
   const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -149,12 +157,18 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const readyCount = items.filter((i) => i.status !== 'error').length;
 
   return (
-    <Dialog open={open} onClose={uploading ? undefined : onClose} fullScreen={fullScreen} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={uploading || preparing ? undefined : handleClose}
+      fullScreen={fullScreen}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 6 }}>
         Фото: {materialName}
         <IconButton
-          onClick={onClose}
-          disabled={uploading}
+          onClick={handleClose}
+          disabled={uploading || preparing}
           sx={{ position: 'absolute', right: 8, top: 8 }}
           aria-label="Закрыть"
         >
@@ -275,7 +289,7 @@ const PhotoCaptureDialog: React.FC<Props> = ({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={uploading} sx={{ textTransform: 'none' }}>Отмена</Button>
+        <Button onClick={handleClose} disabled={uploading || preparing} sx={{ textTransform: 'none' }}>Отмена</Button>
         <Button
           variant="contained"
           onClick={() => void uploadAll()}

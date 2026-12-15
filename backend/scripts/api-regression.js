@@ -23,17 +23,19 @@ const prisma = new PrismaClient();
 // ⭐ №380: 127.0.0.1, а не localhost — на Windows localhost резолвится в ::1,
 // а Nest слушает IPv4 → ECONNRESET ещё до первого запроса.
 const BASE = process.env.API_BASE || 'http://127.0.0.1:3000';
+const ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:5000';
 const stamp = Date.now();
 
 const results = [];
 let failures = 0;
 
-const api = async (p, opts = {}, token) => {
+const api = async (p, opts = {}, sessionCookie) => {
   const res = await fetch(BASE + p, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Origin: ORIGIN,
+      ...(sessionCookie ? { Cookie: sessionCookie } : {}),
       // ⭐ №399: проверки телеметрии помечают себя, чтобы не будить боевой канал алертов
       ...(opts.headers || {}),
     },
@@ -46,7 +48,11 @@ const api = async (p, opts = {}, token) => {
   } catch {
     data = text;
   }
-  return { status: res.status, data };
+  return {
+    status: res.status,
+    data,
+    sessionCookie: res.headers.get('set-cookie')?.split(';', 1)[0],
+  };
 };
 
 const expect = (cond, message) => {
@@ -91,7 +97,8 @@ const register = async (name) => {
   });
   expectStatus(verifyRes, [200, 201], `verify ${name}`);
   createdUserIds.push(verifyRes.data.user.id);
-  return { email, token: verifyRes.data.access_token, userId: verifyRes.data.user.id };
+  expect(verifyRes.sessionCookie, 'verify не установил session cookie');
+  return { email, token: verifyRes.sessionCookie, userId: verifyRes.data.user.id };
 };
 
 const accessList = async (objectId, token) =>
@@ -1571,7 +1578,12 @@ async function main() {
 
     const xlsx = await fetch(
       `${BASE}/reports/${report.data.id}/export/xlsx`,
-      { headers: { Authorization: `Bearer ${pricesWorker.token}` } },
+      {
+        headers: {
+          Cookie: pricesWorker.token,
+          Origin: ORIGIN,
+        },
+      },
     );
     expect(xlsx.status === 200, `XLSX: статус ${xlsx.status}`);
     const wb = new ExcelJS.Workbook();
@@ -1591,7 +1603,12 @@ async function main() {
 
     const pdf = await fetch(
       `${BASE}/reports/${report.data.id}/export/pdf`,
-      { headers: { Authorization: `Bearer ${pricesWorker.token}` } },
+      {
+        headers: {
+          Cookie: pricesWorker.token,
+          Origin: ORIGIN,
+        },
+      },
     );
     expect(pdf.status === 200, `PDF: статус ${pdf.status}`);
     expect(

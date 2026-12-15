@@ -4,6 +4,7 @@
 // Запуск:  node scripts/smoke-staging.js                       # http://127.0.0.1:3000
 //          API_BASE=http://127.0.0.1:3101 node scripts/smoke-staging.js
 //          API_BASE=https://api.frame-app.ru node scripts/smoke-staging.js
+// Для удалённого стенда задайте FRONTEND_ORIGIN так, чтобы он совпадал с CORS_ORIGINS.
 //
 // Что проверяет (без Prisma напрямую):
 //   1) /health отвечает 200;
@@ -20,18 +21,20 @@
 // пользователей не трогает.
 
 const BASE = (process.env.API_BASE || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+const ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:5000';
 const stamp = Date.now();
 const EMAIL = process.env.SMOKE_EMAIL || `smoke_${stamp}@local.test`;
 
 const results = [];
 let failed = 0;
 
-const api = async (path, opts = {}, token) => {
+const api = async (path, opts = {}, sessionCookie) => {
   const res = await fetch(BASE + path, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Origin: ORIGIN,
+      ...(sessionCookie ? { Cookie: sessionCookie } : {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
@@ -42,7 +45,11 @@ const api = async (path, opts = {}, token) => {
   } catch {
     data = text;
   }
-  return { status: res.status, data };
+  return {
+    status: res.status,
+    data,
+    sessionCookie: res.headers.get('set-cookie')?.split(';', 1)[0],
+  };
 };
 
 const check = async (name, fn) => {
@@ -90,8 +97,8 @@ const expectStatus = (res, expected, label) => {
       body: { email: EMAIL, code: codeRes.data.devCode },
     });
     expectStatus(verify, [200, 201], 'verify');
-    expect(verify.data?.access_token, 'нет access_token');
-    token = verify.data.access_token;
+    expect(verify.sessionCookie, 'verify не установил session cookie');
+    token = verify.sessionCookie;
     return EMAIL;
   });
 

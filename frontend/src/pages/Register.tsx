@@ -148,7 +148,7 @@ const Register: React.FC = () => {
         password,
       });
       // ⭐ Успех → авторизация (редирект делает App.tsx через защиту маршрута)
-      login(response.data.access_token, response.data.user);
+      login(response.data.user, response.data.sessionExpiresAt);
       // ⭐ №210: уводим со страницы регистрации явно, как в Login.tsx.
       // Иначе при неудачном ре-рендере человек остаётся на форме, жмёт
       // «Подтвердить» ещё раз — и получает 400 «код уже использован»,

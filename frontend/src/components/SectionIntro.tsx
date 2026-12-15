@@ -5,33 +5,7 @@
 import React, { useState } from 'react';
 import { Alert, Box, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-
-const STORAGE_PREFIX = 'frame:intro:';
-
-export const introKey = (id: string, version: number) => `${STORAGE_PREFIX}${id}:v${version}`;
-
-export const isIntroHidden = (id: string, version = 1): boolean => {
-  try {
-    return localStorage.getItem(introKey(id, version)) === '1';
-  } catch {
-    return false;
-  }
-};
-
-/** Сброс всех подсказок (кнопка «Показать подсказки снова» в Настройках) */
-export const resetAllIntros = (): number => {
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(STORAGE_PREFIX)) keys.push(key);
-    }
-    keys.forEach((k) => localStorage.removeItem(k));
-    return keys.length;
-  } catch {
-    return 0;
-  }
-};
+import { introKey, isIntroHidden } from './sectionIntroStorage';
 
 interface SectionIntroProps {
   /** стабильный id раздела: 'objects', 'projects', 'materials', 'price-catalogs'… */

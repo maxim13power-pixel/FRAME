@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { TelegramAlertsService } from './common/alerts/telegram-alerts.service';
 import { AlertingExceptionFilter } from './common/filters/alerting-exception.filter';
+import { isUnsafeCookieRequestFromUntrustedOrigin } from './auth/session-cookie';
 
 /** ⭐ №396: аварийные ситуации процесса — логируем, шлём алерт и завершаемся (платформа поднимет). */
 function installFatalHandlers(alerts: TelegramAlertsService): void {
@@ -56,9 +57,26 @@ async function bootstrap() {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const trustProxyHops = process.env.TRUST_PROXY_HOPS?.trim();
+  if (trustProxyHops) {
+    const hops = Number(trustProxyHops);
+    if (!Number.isInteger(hops) || hops < 1) {
+      throw new Error('TRUST_PROXY_HOPS must be a positive integer');
+    }
+    app.set('trust proxy', hops);
+  }
+
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
+  });
+
+  app.use((request, response, next) => {
+    if (isUnsafeCookieRequestFromUntrustedOrigin(request, allowedOrigins)) {
+      response.status(403).json({ message: 'Недоверенный источник запроса' });
+      return;
+    }
+    next();
   });
 
   app.enableShutdownHooks();

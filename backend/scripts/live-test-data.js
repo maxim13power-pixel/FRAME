@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 
 const BASE = (process.env.API_BASE || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+const ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:5000';
 const CTX_FILE = path.join(__dirname, '..', '..', 'live-test-ctx.json');
 const stamp = Date.now();
 const args = process.argv.slice(2);
@@ -31,12 +32,13 @@ const cleanupMode = args.includes('--cleanup');
 const rowsArg = args.indexOf('--rows');
 const ROWS = rowsArg >= 0 ? Number(args[rowsArg + 1]) || 300 : 300;
 
-const api = async (p, opts = {}, token) => {
+const request = async (p, opts = {}, sessionCookie) => {
   const res = await fetch(BASE + p, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Origin: ORIGIN,
+      ...(sessionCookie ? { Cookie: sessionCookie } : {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
@@ -48,13 +50,28 @@ const api = async (p, opts = {}, token) => {
     data = text;
   }
   if (res.status >= 400) throw new Error(`${p} → ${res.status} ${String(text).slice(0, 300)}`);
-  return data;
+  return {
+    data,
+    sessionCookie: res.headers.get('set-cookie')?.split(';', 1)[0],
+  };
 };
+
+const api = async (p, opts = {}, sessionCookie) =>
+  (await request(p, opts, sessionCookie)).data;
 
 const register = async (email) => {
   const code = await api('/auth/request-code', { method: 'POST', body: { email } });
-  const verify = await api('/auth/verify', { method: 'POST', body: { email, code: code.devCode } });
-  return { email, token: verify.access_token, userId: verify.user?.id, code: code.devCode };
+  const { data: verify, sessionCookie } = await request('/auth/verify', {
+    method: 'POST',
+    body: { email, code: code.devCode },
+  });
+  if (!sessionCookie) throw new Error('verify не установил session cookie');
+  return {
+    email,
+    token: sessionCookie,
+    userId: verify.user?.id,
+    code: code.devCode,
+  };
 };
 
 const createData = async () => {

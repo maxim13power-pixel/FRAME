@@ -96,7 +96,7 @@ import { copyEstimateFromProject, fetchAvailableProjects } from '../services/pro
 import type { AvailableProject } from '../services/projectService';
 // ⭐ XLSX/PDF-генераторы грузим по требованию (внутри handleExport) — иначе xlsx+pdfmake
 // тянутся в бандл страницы «Сметы» и замедляют её открытие.
-import type { ExportMeta } from '../utils/exportMaterials';
+import type { ExportMeta } from '../utils/exportShared';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
@@ -695,8 +695,8 @@ const handleExport = useCallback(
       };
       const includePrices = !hidePrices;
       // ⭐ Библиотеки выгрузки подгружаем только при клике (ленивый чанк)
-      const { exportMaterialsXlsx, exportMaterialsPdf } = await import('../utils/exportMaterials');
       if (kind === 'xlsx') {
+        const { exportMaterialsXlsx } = await import('../utils/exportMaterialsXlsx');
         // ⭐ №379: один bulk-запрос вместо N запросов по каждой строке
         const fixes: Record<number, MaterialFixData[]> = {};
         if (projectId) {
@@ -711,6 +711,7 @@ const handleExport = useCallback(
         }
         exportMaterialsXlsx(materials, meta, includePrices, fixes);
       } else {
+        const { exportMaterialsPdf } = await import('../utils/exportMaterialsPdf');
         exportMaterialsPdf(materials, meta, includePrices);
       }
       setSnackbar({ open: true, message: 'Файл скачан', severity: 'success' });
@@ -745,7 +746,7 @@ const handlePrint = useCallback(async () => {
       projectId: projectId ?? '',
     };
     // ⭐ библиотека выгрузки подгружается только при клике (ленивый чанк)
-    const { exportMaterialsPdfPrint } = await import('../utils/exportMaterials');
+    const { exportMaterialsPdfPrint } = await import('../utils/exportMaterialsPdf');
     exportMaterialsPdfPrint(rows, meta, !hidePrices);
   } catch (err: unknown) {
     setSnackbar({ open: true, message: getApiErrorText(err, 'Ошибка печати'), severity: 'error' });

@@ -25,3 +25,14 @@ jobs:
 
       - name: Verify (backend + frontend)
         run: npm run verify
+
+      - name: Backend tests
+        run: npm --prefix backend test -- --runInBand
+
+      - name: Frontend lint
+        run: npm --prefix frontend run lint
+
+      - name: Production dependency audit
+        run: |
+          npm --prefix backend audit --omit=dev --audit-level=high
+          npm --prefix frontend audit --audit-level=high
