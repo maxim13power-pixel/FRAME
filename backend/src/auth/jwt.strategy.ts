@@ -1,8 +1,9 @@
 // backend/src/auth/jwt.strategy.ts
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { extractSessionTokenFromCookieHeader } from './session-cookie';
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
@@ -18,7 +19,8 @@ function getJwtSecret(): string {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private readonly prisma: PrismaService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: (request) =>
+        extractSessionTokenFromCookieHeader(request?.headers?.cookie),
       ignoreExpiration: false,
       secretOrKey: getJwtSecret(),
     });

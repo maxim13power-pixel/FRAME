@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { clearAuthStorage, getToken, safeParse, TOKEN_KEY, USER_KEY } from '../utils/storage';
+import api from '../services/api';
+import { clearAuthStorage, clearLegacyToken, safeParse, USER_KEY } from '../utils/storage';
 
 // ⭐ Шаг 100 (P1-8): `user` — сырой ответ бэкенда (id, fullName, email, phone, role, hidePrices…),
 // его читают десятки страниц. Строгая типизация — отдельный шаг (P2): мгновенно сломает пол-проекта.
@@ -9,9 +10,10 @@ import { clearAuthStorage, getToken, safeParse, TOKEN_KEY, USER_KEY } from '../u
 type BackendUser = any;
 
 interface AuthContextType {
-  token: string | null;
+  /** Совместимый флаг авторизации; сам JWT хранится только в HttpOnly cookie. */
+  token: boolean;
   user: BackendUser | null;
-  login: (token: string, user: BackendUser) => void;
+  login: (user: BackendUser, sessionExpiresAt?: string) => void;
   logout: () => void;
 }
 
@@ -21,27 +23,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const navigate = useNavigate();
   // ⭐ Шаг 99 (P1-6): читаем сессию через безопасные хелперы —
   // битый JSON в 'user' больше не роняет приложение при старте.
-  const [token, setToken] = useState<string | null>(getToken());
+  const [token, setToken] = useState<boolean>(() => Boolean(safeParse(USER_KEY)));
   const [user, setUser] = useState<BackendUser | null>(safeParse(USER_KEY));
 
-  const login = (newToken: string, newUser: BackendUser) => {
-    localStorage.setItem(TOKEN_KEY, newToken);
-    localStorage.setItem(USER_KEY, JSON.stringify(newUser));
-    setToken(newToken);
-    setUser(newUser);
+  const login = (newUser: BackendUser, sessionExpiresAt?: string) => {
+    const authenticatedUser = {
+      ...newUser,
+      sessionExpiresAt:
+        sessionExpiresAt ?? newUser?.sessionExpiresAt ?? user?.sessionExpiresAt ?? null,
+    };
+    clearLegacyToken();
+    localStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
+    setToken(true);
+    setUser(authenticatedUser);
   };
 
   const logout = useCallback(() => {
     // ⭐ Шаг 99: ключи чистятся в одном месте (utils/storage.ts)
     clearAuthStorage();
-    setToken(null);
+    setToken(false);
     setUser(null);
+    void api.post('/auth/logout').catch((error: unknown) => {
+      console.warn('Не удалось завершить серверную сессию', error);
+    });
   }, []);
 
   // ⭐ Шаг 100 (P1-8): SOFT LOGOUT.
-  // api.ts на 401 чистит токен и диспатчит 'auth:logout'; ловим событие здесь и
+  // api.ts на 401 чистит локальную сессию и диспатчит 'auth:logout'; ловим событие здесь и
   // уводим на /login через роутер — без перезагрузки страницы и потери SPA-состояния.
   useEffect(() => {
+    clearLegacyToken();
     const handleSoftLogout = () => {
       logout();
       navigate('/login', { replace: true });

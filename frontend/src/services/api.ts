@@ -1,12 +1,12 @@
 // frontend/src/services/api.ts
 //  Шаг 99 (P1-6): единый axios-инстанс для ВСЕХ запросов к бэкенду.
 // - baseURL берётся из .env (VITE_API_URL) с fallback на API_BASE_URL из config.ts
-// - request-interceptor сам цепляет Authorization: Bearer <token> из localStorage
+// - браузер отправляет HttpOnly session cookie через withCredentials
 // - response-interceptor на 401 (кроме публичных auth-ручек) чистит сессию и
 //   диспатчит 'auth:logout' — редирект делает AuthContext через роутер (soft logout)
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
-import { clearAuthStorage, getToken } from '../utils/storage';
+import { clearAuthStorage } from '../utils/storage';
 
 /** Итоговый базовый URL API (expose для отладки/обратной совместимости) */
 export const API_URL = (import.meta.env.VITE_API_URL as string) || API_BASE_URL;
@@ -19,6 +19,7 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/refresh',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/logout',
   '/auth/request-code',
   '/auth/verify',
 ];
@@ -28,20 +29,11 @@ const isPublicAuthRequest = (url?: string): boolean =>
 
 const api = axios.create({
   baseURL: API_URL,
+  withCredentials: true,
   // ⭐ №212: Content-Type НЕ фиксируем. Раньше здесь стоял 'application/json', и axios
   // (1.x, см. formDataToJSON) при JSON-заголовке ПРЕВРАЩАЛ FormData в JSON — файл
   // не уходил на сервер, импорт отвечал 400 «Приложите файл». Для объектов axios
   // и так ставит application/json, а для FormData отдаёт выбор браузеру (boundary).
-});
-
-// ⭐ Request: автоматический Bearer из localStorage.
-// Убирает ~44 ручных заголовка `headers: { Authorization: `Bearer ${token}` }` в сервисах.
-api.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
 });
 
 // ⭐ Response: централизованный обработчик ошибок
@@ -54,7 +46,7 @@ api.interceptors.response.use(
     if (status === 401 && !isPublicAuthRequest(url)) {
       // ⭐ Шаг 100 (P1-8): НИКАКОГО window.location.href здесь.
       // Жёсткая перезагрузка убивала SPA-состояние и давала React #418/#423.
-      // Чистим сессию и сообщаем об этом событием — AuthContext сам сделает
+      // Чистим локальную сессию и сообщаем об этом событием — AuthContext сам сделает
       // navigate('/login', { replace: true }) через react-router.
       clearAuthStorage();
       window.dispatchEvent(new Event('auth:logout'));

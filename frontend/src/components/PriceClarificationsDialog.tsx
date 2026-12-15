@@ -29,7 +29,7 @@ import {
   type PriceImportKind,
 } from '../services/priceListService';
 import { getApiErrorText } from '../utils/errors';
-import { UNIT_OPTIONS } from './PriceImportDialog';
+import { UNIT_OPTIONS } from './priceImportOptions';
 
 interface PriceClarificationsDialogProps {
   open: boolean;

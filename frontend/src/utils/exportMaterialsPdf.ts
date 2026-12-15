@@ -1,18 +1,12 @@
-// frontend/src/utils/exportMaterials.ts
-// ⭐ Экспорт материалов проекта в XLSX и PDF (клиентская генерация, бэкенд не трогаем).
-// XLSX собирается через xlsx-js-style (форк SheetJS, умеет писать границы/заливки/форматы).
+// PDF-экспорт материалов проекта генерируется только при выборе PDF или печати.
 // pdfmake 0.3.x не поставляет .d.ts для build/pdfmake и build/vfs_fonts — ожидаем ошибку типов.
 // @ts-expect-error TS7016: нет деклараций для модуля
 import pdfMake from 'pdfmake/build/pdfmake';
 // @ts-expect-error TS7016: нет деклараций для модуля
 import pdfFonts from 'pdfmake/build/vfs_fonts';
-import type { MaterialData, MaterialFixData } from '../services/materialService';
+import type { MaterialData } from '../services/materialService';
 import { fileDate, formatDateTime, money, num, qty, unitLabel, type ExportMeta } from './exportShared';
-import { buildMaterialsWorkbook } from './materialsWorkbook';
-import { downloadWorkbook, type ColKind } from './xlsxStyle';
-
-// ⭐ ExportMeta живёт в exportShared — реэкспорт, чтобы не менять импорты в страницах.
-export type { ExportMeta };
+import type { ColKind } from './xlsxStyle';
 
 // ⭐ vfs (Roboto с кириллицей). pdfmake отдаёт vfs в двух формах — берём ту, что есть.
 pdfMake.vfs = pdfFonts.pdfMake?.vfs ?? pdfFonts.vfs;
@@ -47,18 +41,6 @@ const pdfCols = (includePrices: boolean): { label: string; kind: ColKind }[] => 
 
 const pdfAlign = (kind: ColKind): string =>
   kind === 'money' || kind === 'qty' ? 'right' : kind === 'center' ? 'center' : 'left';
-
-export function exportMaterialsXlsx(
-  materials: MaterialData[],
-  meta: ExportMeta,
-  includePrices: boolean,
-  fixes?: Record<number, MaterialFixData[]>,
-): void {
-  // ⭐ Сборка книги (оба листа + оформление) — в materialsWorkbook.ts
-  const wb = buildMaterialsWorkbook(materials, meta, includePrices, fixes);
-  // ⭐ №212: БЕЗ XLSX.writeFile — в браузере он падал на fs и отдавал битый .xlsx
-  downloadWorkbook(wb, `materials-${meta.projectId}-${fileDate(meta.exportedAt)}.xlsx`);
-}
 
 // ⭐ №402: одно определение документа и для «Скачать PDF», и для «Печать» —
 // так печать и скачивание гарантированно дают один и тот же документ.

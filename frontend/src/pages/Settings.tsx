@@ -31,14 +31,13 @@ import { ALL_BOTTOM_TABS, getBottomNavConfig, DEFAULT_BOTTOM_TABS } from '../com
 import { useAuth } from '../contexts/AuthContext';
 import { useFeedback } from '../contexts/FeedbackContext';
 // ⭐ №179: сброс одноразовых подсказок разделов
-import { resetAllIntros } from '../components/SectionIntro';
+import { resetAllIntros } from '../components/sectionIntroStorage';
 import { exportMyData, deleteMyAccount, updateMyProfile } from '../services/usersService';
 import { fetchMyAccess } from '../services/accessService';
 import type { MyAccess } from '../services/accessService';
 import { logoutAll, changePassword } from '../services/authService';
 import { getApiErrorMessage } from '../utils/errors';
 import { PASSWORD_RULE_TEXT, passwordIssue } from '../utils/password';
-import { getTokenExpiry } from '../utils/jwt';
 
 const MAX_TABS = 5;
 const MIN_TABS = 3;
@@ -105,8 +104,11 @@ const goBack = useBackNavigation('/');
     return [...map.values()];
   }, [myAccess]);
 
-  // ⭐ №160: «Сессия активна до …» — читаем exp из текущего JWT
-  const sessionExpiry = getTokenExpiry(token);
+  // Срок сессии хранится рядом с пользовательским профилем; сам JWT остаётся HttpOnly.
+  const expiryValue = user?.sessionExpiresAt;
+  const parsedExpiry = typeof expiryValue === 'string' ? new Date(expiryValue) : null;
+  const sessionExpiry =
+    parsedExpiry && Number.isFinite(parsedExpiry.getTime()) ? parsedExpiry : null;
 
   const persist = (value: string[]) => {
     localStorage.setItem('frame_bottom_nav', JSON.stringify(value));
@@ -183,7 +185,7 @@ const goBack = useBackNavigation('/');
         fullName,
         phone: phoneDraft.trim(),
       });
-      if (token) login(token, updated);
+      if (token) login(updated);
       notify('Профиль сохранён');
     } catch (err: unknown) {
       notifyError(getApiErrorMessage(err, 'Не удалось сохранить профиль'));
@@ -211,7 +213,7 @@ const goBack = useBackNavigation('/');
     try {
       setSavingPw(true);
       const result = await changePassword(pwCurrent, pwNew);
-      login(result.access_token, result.user);
+      login(result.user, result.sessionExpiresAt);
       setPwCurrent('');
       setPwNew('');
       setPwRepeat('');
