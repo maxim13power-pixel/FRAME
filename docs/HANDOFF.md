@@ -998,6 +998,19 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   «Все фото · 20» — все перенесённые снимки читаются из S3; копирование 400 строк и скролл
   сметы 1…800 без визуальных ошибок (~5 с на копирование — это тариф 0,5 CPU).
   Итог: все 8 критериев приёмки S3-миграции закрыты.
+- §241 — **cookie-сессия и CSRF (№413, 16.12.2026)**: из ветки внешнего агента взята идея, но
+  реализация переписана с нуля — `auth/session-cookie.ts` (HttpOnly `frame_session`, Secure в
+  проде или по `SESSION_COOKIE_SECURE=1`, SameSite=Lax, 15/180 дней), **dual-mode** в
+  `jwt.strategy.ts` (cookie → затем Bearer, скрипты и регрессия не меняются), CSRF-гард в
+  `main.ts` (небезопасный метод + cookie + чужой Origin → 403), `POST /auth/logout`,
+  `logout-all` гасит cookie, IP через `clientIpFromRequest` (+`TRUST_PROXY_HOPS`). Логин
+  продолжает отдавать `access_token` — фронт не ломается. Проверено живьём: cookie ставится
+  (HttpOnly/SameSite=lax), `GET /objects` только с cookie → 200, logout с чужим Origin → 403,
+  с разрешённым → 201 и cookie сброшена, Bearer + чужой Origin → 201, без авторизации → 401.
+  Jest 57 сьютов / 601 тест, `tsc` 0, build ok, база 4/18/484, `*@local.test` = 0.
+  Следующий шаг (этап 2): перевести фронт на cookie (`withCredentials`), затем отключать Bearer
+  флагом. Отдельно: лендинг из `cline-review-16-12-26` собирается, но цены удалены — решение
+  владельца.
   Отдельно: `git push origin main` сделан Cline по разрешению владельца (`.clinerules` обойдён);
   ветки внешнего агента `fix/audit-findings` (cookie вместо Bearer — нет dual-mode, скоуп-крип,
   база до S3) и `sandbox/…` (Brevo вместо SMTP) — не приняты.

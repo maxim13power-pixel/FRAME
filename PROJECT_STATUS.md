@@ -6933,6 +6933,45 @@ dual-mode для Bearer, скоуп-крип: exports/overrides/lockfile, баз
 ЗАМЕЧАНИЯ: во время `pg_restore` приложение было запущено (схема пересоздана под ним) —
 после переноса нужен перезапуск контейнера, чтобы пул Prisma обновил состояние.
 
+## ⭐ №413 — COOKIE-СЕССИЯ И CSRF-ГАРД, BEARER ОСТАЁТСЯ РАБОЧИМ (16.12.2026)
+
+ЧТО СДЕЛАНО (ветка `cline-auth-cookie`, влита в main):
+ • `auth/session-cookie.ts`: HttpOnly cookie `frame_session` (Secure в production или при
+   `SESSION_COOKIE_SECURE=1`, SameSite=Lax, 15 дней / 180 с `rememberMe`), `setSessionCookie` /
+   `clearSessionCookie`, извлечение токена из заголовка Cookie, `clientIpFromRequest`;
+ • `auth/jwt.strategy.ts`: **dual-mode** — сначала cookie, затем прежний Bearer
+   (`ExtractJwt.fromExtractors`), поэтому скрипты, регрессия и внешние клиенты не меняются;
+ • `main.ts`: `TRUST_PROXY_HOPS` (с валидацией значения) и CSRF-гард — небезопасный метод +
+   cookie-сессия + `Origin`/`Referer` вне `CORS_ORIGINS` → 403; Bearer к CSRF не относится;
+ • `auth.controller.ts`: логин ставит cookie и **по-прежнему** отдаёт `access_token`
+   (переходный период) + `sessionExpiresAt`; новый `POST /auth/logout`; `logout-all` гасит cookie;
+   IP клиента берётся через общий хелпер (капча и защита от перебора);
+ • `.env.example`: `TRUST_PROXY_HOPS`, `SESSION_COOKIE_SECURE` с пояснениями;
+ • тесты: `session-cookie.spec.ts` (cookie/CSRF-матрица/extract/IP) и живые тесты
+   `auth.controller.spec.ts` вместо `it.todo`.
+
+ПРОВЕРКИ:
+ • `tsc --noEmit` 0; Jest **57 сьютов / 601 passed / 0 todo** (было 56 / 580 + 1 todo);
+ • `npm run build` ok; живьём на локальном :3000 (реальные HTTP-запросы):
+   – `POST /auth/login` → 201, `Set-Cookie` c `HttpOnly` и `SameSite=lax`, в теле есть
+     `access_token` и `sessionExpiresAt`;
+   – `GET /objects` **только с cookie** → 200;
+   – `POST /auth/logout` с cookie и чужим Origin → **403** «Недоверенный источник запроса»;
+   – тот же запрос с разрешённым Origin → 201, cookie сброшена;
+   – `POST /auth/logout` с Bearer и чужим Origin → 201 (Bearer не блокируется);
+   – `GET /objects` без авторизации → 401;
+ • база после проверок: 4 объекта / 18 проектов / 484 строки, `*@local.test` = 0.
+
+НЕ ДОВЕРЕНО: фронт ещё не использует cookie (`withCredentials` не включён) — это следующий шаг:
+перевести `api.ts`/`AuthContext` на cookie и только затем отключать Bearer флагом. На стенде
+не проверялось — нужна пересборка бэкенда.
+
+ЗАМЕЧАНИЯ: ветка внешнего агента `fix/audit-findings` не принята как есть (нет Bearer-fallback,
+скоуп-крип exports/overrides/lockfile, база до S3-коммитов) — из неё взята идея, реализация
+переписана. Оценка лендинга из ветки `cline-review-16-12-26`: собирается (20 с), обещаний
+офлайна/портала заказчика больше нет, **но блок тарифов удалён полностью** — нужно решение
+владельца, возвращать ли цены на лендинг (и откуда их брать, пока нет API тарифов).
+
 ДОПОЛНЕНО 05.12.2026 — **диагноз на стенде Amvera подтверждён** (`docs/S3-MIGRATION.md` §1.1):
 стенд `frame-backend-maxim13.msk1.amvera.tech` (Начальный Плюс, Moscow-1), пустая managed-PG,
 `STORAGE_BACKEND=disk`, том не монтировался. Загружены 3 синтетических PNG (11 720 / 26 341 /
