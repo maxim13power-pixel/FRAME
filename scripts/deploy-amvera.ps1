@@ -30,7 +30,9 @@ param(
   [switch]$Fast
 )
 
-$ErrorActionPreference = 'Stop'
+# git пишет прогресс и предупреждения в stderr — при 'Stop' PowerShell принимает это за
+# фатальную ошибку и обрывает скрипт, хотя push мог пройти. Проверяем $LASTEXITCODE сами.
+$ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
