@@ -7000,6 +7000,38 @@ dual-mode для Bearer, скоуп-крип: exports/overrides/lockfile, баз
 из её 5 пунктов закрыты лендинг и S3, открыты прод-путь/оплата/юридика и доказательство спроса.
 Следующий шаг по auth — этап 2: перевести фронт на cookie и отключать Bearer флагом.
 
+## ⭐ №415 — ФРОНТ НА COOKIE-СЕССИИ, ТОКЕН УБРАН ИЗ LOCALSTORAGE (16.12.2026)
+
+ЧТО СДЕЛАНО (этап 2 после №413):
+ • `frontend/src/services/api.ts`: `withCredentials: true`, request-интерцептор с
+   `Authorization: Bearer` удалён — cookie отправляет сам браузер;
+ • `contexts/AuthContext.tsx`: `token` теперь флаг «есть сессия» (boolean), `login(user,
+   sessionExpiresAt)`, `logout` вызывает `POST /auth/logout` и чистит локальные данные;
+ • `utils/storage.ts`: JWT в localStorage больше не пишется; ключ `token` остался только для
+   одноразовой уборки (`clearLegacyToken`); `utils/jwt.ts` удалён (читал токен из браузера);
+ • `Login`/`Register`/`Settings`: `login(...)` вызывается с `(user, sessionExpiresAt)`,
+   срок сессии в «Настройках» берётся из ответа сервера, а не из JWT;
+ • бэкенд `POST /auth/change-password` теперь ставит **новую cookie**: без этого `tokenVersion`
+   убивал старый токен и человек вылетал на следующем запросе;
+ • деплой обоих приложений новым быстрым режимом: backend `95f47ad`, frontend `9395ae1`.
+
+ПРОВЕРКИ (живые HTTP-запросы к стенду):
+ • фронт отдаёт новый бандл `index-B7ZJcYR2.js`, в нём есть `withCredentials` и `/auth/logout`;
+ • `register` 201 (devCode) → `verify` 201 → `login` 201 с `Set-Cookie`;
+ • `GET /objects` **только по cookie** → 200;
+ • `change-password` 201 → выдана **новая cookie**: по новой `GET /objects` → 200,
+   по **старой** → **401** (tokenVersion вырос);
+ • `logout` с чужим Origin → **403** (CSRF), с разрешённым → 201, cookie сброшена;
+ • локально: `tsc` 0 (backend), Jest **57 сьютов / 602 теста** (auth 93), сборка фронта 20,37 с;
+ • тестовый `probe416@local.test` удалён: на стенде 4 пользователя / 4 объекта / 18 проектов,
+   `*@local.test` = 0 (884 материала — это +400 строк от ручного копирования владельцем,
+   к задаче не относится).
+
+НЕ ДОВЕРЕНО: браузерный сценарий глазами не прогонялся (headless Chrome в этой среде падает):
+нужно открыть сайт и проверить, что после входа F5 сохраняет сессию, «Выйти» разлогинивает,
+а в localStorage нет ключа `token`. На стенде пока не заданы `TRUST_PROXY_HOPS` и
+`SESSION_COOKIE_SECURE` — на работу в development это не влияет, но перед прод-режимом нужны.
+
 ДОПОЛНЕНО 05.12.2026 — **диагноз на стенде Amvera подтверждён** (`docs/S3-MIGRATION.md` §1.1):
 стенд `frame-backend-maxim13.msk1.amvera.tech` (Начальный Плюс, Moscow-1), пустая managed-PG,
 `STORAGE_BACKEND=disk`, том не монтировался. Загружены 3 синтетических PNG (11 720 / 26 341 /

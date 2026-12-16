@@ -1019,6 +1019,16 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   `POST /auth/logout` на стенде → 201 (значит cookie-сессия уже в проде стенда), `/health` 200.
   Не проверено: cookie-логин и CSRF через браузер (фронт на Bearer); для стенда стоит задать
   `TRUST_PROXY_HOPS=1` и `SESSION_COOKIE_SECURE=1`.
+- §243 — **фронт на cookie-сессии (№415, 16.12.2026)**: `api.ts` → `withCredentials: true` без
+  заголовка Authorization; `AuthContext` хранит флаг сессии и вызывает `POST /auth/logout`;
+  JWT из localStorage больше не пишется (ключ `token` только чистится), `utils/jwt.ts` удалён;
+  `Login`/`Register`/`Settings` переведены на `login(user, sessionExpiresAt)`. Бэкенд:
+  `change-password` ставит новую cookie (иначе `tokenVersion` разлогинивал сразу после смены
+  пароля). Задеплоено быстрым режимом: backend `95f47ad`, frontend `9395ae1`. Проверено живьём:
+  cookie ставится, `GET /objects` по cookie → 200, после `change-password` старая cookie → 401,
+  новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
+  Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
+  (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
   Отдельно: `git push origin main` сделан Cline по разрешению владельца (`.clinerules` обойдён);
   ветки внешнего агента `fix/audit-findings` (cookie вместо Bearer — нет dual-mode, скоуп-крип,
   база до S3) и `sandbox/…` (Brevo вместо SMTP) — не приняты.
