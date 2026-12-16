@@ -1011,6 +1011,14 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   Следующий шаг (этап 2): перевести фронт на cookie (`withCredentials`), затем отключать Bearer
   флагом. Отдельно: лендинг из `cline-review-16-12-26` собирается, но цены удалены — решение
   владельца.
+- §242 — **лендинг и деплой (№414, 16.12.2026)**: лендинг из ветки агента влит (без конфликтов),
+  цены на нём удалены по решению владельца (вариант «а»), CTA → `/register`, обещаний офлайна и
+  портала заказчика нет. В `scripts/deploy-amvera.ps1` добавлен `-Fast` (сжатый коммит + force
+  push вместо 5-минутного subtree split) и убран обрыв на stderr git. Задеплоено: backend
+  `552f4a8`, frontend `2499c3e`. Проверено: фронт отдаёт новый бандл `index-D10bsKgw.js`,
+  `POST /auth/logout` на стенде → 201 (значит cookie-сессия уже в проде стенда), `/health` 200.
+  Не проверено: cookie-логин и CSRF через браузер (фронт на Bearer); для стенда стоит задать
+  `TRUST_PROXY_HOPS=1` и `SESSION_COOKIE_SECURE=1`.
   Отдельно: `git push origin main` сделан Cline по разрешению владельца (`.clinerules` обойдён);
   ветки внешнего агента `fix/audit-findings` (cookie вместо Bearer — нет dual-mode, скоуп-крип,
   база до S3) и `sandbox/…` (Brevo вместо SMTP) — не приняты.
