@@ -22,6 +22,7 @@ describe('AuthController (⭐ №413)', () => {
     loginWithGuard: jest.Mock;
     logoutAll: jest.Mock;
     register: jest.Mock;
+    changePassword: jest.Mock;
   };
   let controller: AuthController;
   let response: ReturnType<typeof createResponse>;
@@ -36,6 +37,11 @@ describe('AuthController (⭐ №413)', () => {
       register: jest
         .fn()
         .mockResolvedValue({ message: 'Код отправлен на email', devCode: '123456' }),
+      changePassword: jest.fn().mockResolvedValue({
+        access_token: 'jwt-2',
+        user: { id: 7 },
+        message: 'Пароль изменён',
+      }),
     };
     controller = new AuthController(authService as never);
     response = createResponse();
@@ -91,6 +97,25 @@ describe('AuthController (⭐ №413)', () => {
     expect(result).toEqual({ ok: true });
     expect(authService.logoutAll).toHaveBeenCalledWith(7);
     expect(response.clearCookie).toHaveBeenCalled();
+  });
+
+  it('смена пароля ставит новую cookie: старый токен умирает вместе со старой cookie', async () => {
+    const result = await controller.changePassword(
+      { currentPassword: 'old-pass1', newPassword: 'new-pass2' } as never,
+      { user: { userId: 7 } } as never,
+      response as never,
+    );
+
+    expect(authService.changePassword).toHaveBeenCalledWith(7, {
+      currentPassword: 'old-pass1',
+      newPassword: 'new-pass2',
+    });
+    expect(response.cookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      'jwt-2',
+      expect.objectContaining({ httpOnly: true }),
+    );
+    expect(typeof result.sessionExpiresAt).toBe('string');
   });
 
   it('register передаёт IP из x-forwarded-for', async () => {

@@ -66,7 +66,7 @@ const Login: React.FC = () => {
         // ⭐ №217: токен уходит только когда его требует сервер
         captchaToken: captchaToken ?? undefined,
       });
-      login(response.data.access_token, response.data.user);
+      login(response.data.user, response.data.sessionExpiresAt);
       navigate(from, { replace: true });
     } catch (err: unknown) {
       const payload = (err as { response?: { data?: LoginErrorPayload } })?.response?.data;

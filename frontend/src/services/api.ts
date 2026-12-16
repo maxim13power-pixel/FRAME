@@ -1,12 +1,13 @@
 // frontend/src/services/api.ts
 //  Шаг 99 (P1-6): единый axios-инстанс для ВСЕХ запросов к бэкенду.
 // - baseURL берётся из .env (VITE_API_URL) с fallback на API_BASE_URL из config.ts
-// - request-interceptor сам цепляет Authorization: Bearer <token> из localStorage
+// - request-интерцептор больше не нужен: сессия приходит HttpOnly cookie (⭐ №415),
+//   axios отправляет её сам благодаря withCredentials
 // - response-interceptor на 401 (кроме публичных auth-ручек) чистит сессию и
 //   диспатчит 'auth:logout' — редирект делает AuthContext через роутер (soft logout)
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
-import { clearAuthStorage, getToken } from '../utils/storage';
+import { clearAuthStorage } from '../utils/storage';
 
 /** Итоговый базовый URL API (expose для отладки/обратной совместимости) */
 export const API_URL = (import.meta.env.VITE_API_URL as string) || API_BASE_URL;
@@ -28,21 +29,18 @@ const isPublicAuthRequest = (url?: string): boolean =>
 
 const api = axios.create({
   baseURL: API_URL,
+  // ⭐ №415: сессия — HttpOnly cookie. withCredentials обязателен, иначе браузер
+  // не приложит cookie к кросс-доменным запросам (front и api — разные поддомены).
+  withCredentials: true,
   // ⭐ №212: Content-Type НЕ фиксируем. Раньше здесь стоял 'application/json', и axios
   // (1.x, см. formDataToJSON) при JSON-заголовке ПРЕВРАЩАЛ FormData в JSON — файл
   // не уходил на сервер, импорт отвечал 400 «Приложите файл». Для объектов axios
   // и так ставит application/json, а для FormData отдаёт выбор браузеру (boundary).
 });
 
-// ⭐ Request: автоматический Bearer из localStorage.
-// Убирает ~44 ручных заголовка `headers: { Authorization: `Bearer ${token}` }` в сервисах.
-api.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+// ⭐ №415: заголовок Authorization больше не выставляем — сессия в HttpOnly cookie.
+// Бэкенд всё ещё принимает Bearer (dual-mode), поэтому старые вкладки с токеном
+// в localStorage продолжают работать до следующего входа.
 
 // ⭐ Response: централизованный обработчик ошибок
 api.interceptors.response.use(

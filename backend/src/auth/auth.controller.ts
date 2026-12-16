@@ -93,8 +93,13 @@ export class AuthController {
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: ChangePasswordDto,
     @Req() req,
+    @Res({ passthrough: true }) response: ExpressResponse,
   ) {
-    return this.authService.changePassword(req.user.userId, dto);
+    const result = await this.authService.changePassword(req.user.userId, dto);
+    // ⭐ №415: смена пароля инкрементит tokenVersion, старый токен (и cookie) умирают —
+    // сразу выдаём новую cookie, иначе пользователь вылетит на следующем запросе.
+    const sessionExpiresAt = setSessionCookie(response, result.access_token);
+    return { ...result, sessionExpiresAt };
   }
 
   // ⭐ Регистрация нового пользователя

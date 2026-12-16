@@ -22,11 +22,16 @@ export const logoutAll = async () => {
 
 
 // ⭐ №215: смена пароля из «Настроек». Сервер проверяет текущий пароль, инкрементит
-// tokenVersion (другие устройства выходят) и возвращает СВЕЖИЙ токен для этого устройства.
+// tokenVersion (другие устройства выходят) и ставит свежую cookie-сессию (⭐ №415).
 export const changePassword = async (
   currentPassword: string,
   newPassword: string,
-): Promise<{ access_token: string; user: unknown; message?: string }> => {
+): Promise<{
+  access_token?: string;
+  user: unknown;
+  sessionExpiresAt?: string;
+  message?: string;
+}> => {
   const response = await api.post('/auth/change-password', { currentPassword, newPassword });
   return response.data;
 };

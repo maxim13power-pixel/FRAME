@@ -38,7 +38,6 @@ import type { MyAccess } from '../services/accessService';
 import { logoutAll, changePassword } from '../services/authService';
 import { getApiErrorMessage } from '../utils/errors';
 import { PASSWORD_RULE_TEXT, passwordIssue } from '../utils/password';
-import { getTokenExpiry } from '../utils/jwt';
 
 const MAX_TABS = 5;
 const MIN_TABS = 3;
@@ -105,8 +104,11 @@ const goBack = useBackNavigation('/');
     return [...map.values()];
   }, [myAccess]);
 
-  // ⭐ №160: «Сессия активна до …» — читаем exp из текущего JWT
-  const sessionExpiry = getTokenExpiry(token);
+  // ⭐ №160/№415: «Сессия активна до …» — срок приходит с сервера при входе
+  // (cookie httpOnly, JWT в браузере не читаем).
+  const sessionExpiry = user?.sessionExpiresAt
+    ? new Date(user.sessionExpiresAt as string)
+    : null;
 
   const persist = (value: string[]) => {
     localStorage.setItem('frame_bottom_nav', JSON.stringify(value));
@@ -183,7 +185,7 @@ const goBack = useBackNavigation('/');
         fullName,
         phone: phoneDraft.trim(),
       });
-      if (token) login(token, updated);
+      if (token) login(updated);
       notify('Профиль сохранён');
     } catch (err: unknown) {
       notifyError(getApiErrorMessage(err, 'Не удалось сохранить профиль'));
@@ -211,7 +213,7 @@ const goBack = useBackNavigation('/');
     try {
       setSavingPw(true);
       const result = await changePassword(pwCurrent, pwNew);
-      login(result.access_token, result.user);
+      login(result.user, result.sessionExpiresAt);
       setPwCurrent('');
       setPwNew('');
       setPwRepeat('');
