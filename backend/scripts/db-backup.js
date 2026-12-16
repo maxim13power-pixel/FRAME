@@ -2,7 +2,10 @@
 // ⭐ №395: резервная копия данных FRAME — база (pg_dump -Fc) + фотофиксации (tar.gz).
 //
 // Запуск:  npm --prefix backend run db:backup
-//          node scripts/db-backup.js --out D:\backups --keep 14 [--no-files]
+//          node scripts/db-backup.js --out D:\backups --keep 14 [--no-files] [--s3]
+//
+// Фото: по умолчанию с диска (PHOTO_STORAGE_DIR); с --s3 (или при STORAGE_BACKEND=s3)
+// выгружаются объекты бакета accounts/* + manifest.json (⭐ №416).
 //
 // Что делает:
 //   1) pg_dump -Fc (сжатый, восстанавливается pg_restore, можно выборочно);
@@ -19,6 +22,7 @@
 
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const {
@@ -47,6 +51,22 @@ const argValue = (name, fallback) => {
 const outDir = path.resolve(argValue('--out', process.env.BACKUP_DIR || path.join(repoRoot, 'backups')));
 const keep = Number(argValue('--keep', process.env.BACKUP_KEEP || '14'));
 const withFiles = !process.argv.includes('--no-files');
+
+// ⭐ №416: фото могут жить в S3 (STORAGE_BACKEND=s3) — тогда диск пуст и старый архив
+// бесполезен. Режим: явный --s3 или автоопределение по STORAGE_BACKEND.
+const loadS3Env = () => {
+  if (process.env.S3_ACCESS_KEY && process.env.S3_SECRET_KEY) return;
+  const envPath = path.join(__dirname, '..', '.env');
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*(S3_[A-Z0-9_]+)\s*=\s*"?([^"\r\n]*)"?\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+};
+loadS3Env();
+const useS3 =
+  process.argv.includes('--s3') ||
+  (process.env.STORAGE_BACKEND || '').trim().toLowerCase() === 's3';
 
 // ⭐ №395: фотофиксации лежат на диске, а не в базе — их тоже надо сохранять.
 const backendDir = path.join(__dirname, '..');
@@ -81,6 +101,103 @@ const archivePhotos = (targetFile) =>
       else resolve();
     });
   });
+
+/** tar из произвольного каталога (для выгрузки бакета). */
+const archiveDir = (dir, targetFile) =>
+  new Promise((resolve, reject) => {
+    const child = spawn('tar', ['-czf', targetFile, '-C', dir, '.'], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('error', (error) => reject(new Error(`tar не запустился: ${error.message}`)));
+    child.on('close', (code) => {
+      if (code !== 0) reject(new Error(`tar завершился с кодом ${code}: ${stderr.slice(0, 500)}`));
+      else resolve();
+    });
+  });
+
+/**
+ * ⭐ №416: выгрузка фото из S3 в tar.gz. Для каждого объекта проверяем, что скачанный
+ * размер совпадает с размером в листинге, и пишем manifest.json (key → size/etag),
+ * чтобы бэкап был самодостаточным и проверяемым.
+ */
+const archiveS3Photos = async (targetFile) => {
+  const required = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'];
+  const missing = required.filter((name) => !(process.env[name] || '').trim());
+  if (missing.length > 0) fail(`S3-бэкап: не заданы переменные ${missing.join(', ')}`);
+
+  const {
+    GetObjectCommand,
+    ListObjectsV2Command,
+    S3Client,
+  } = require('@aws-sdk/client-s3');
+  const bucket = process.env.S3_BUCKET.trim();
+  const client = new S3Client({
+    endpoint: process.env.S3_ENDPOINT.trim(),
+    region: (process.env.S3_REGION || '').trim() || 'ru-1',
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.S3_ACCESS_KEY.trim(),
+      secretAccessKey: process.env.S3_SECRET_KEY.trim(),
+    },
+    maxAttempts: 3,
+  });
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'frame-s3-backup-'));
+  const objects = [];
+  let bytes = 0;
+  try {
+    let token;
+    do {
+      const page = await client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          Prefix: 'accounts/',
+          ContinuationToken: token,
+        }),
+      );
+      for (const item of page.Contents || []) {
+        if (!item.Key) continue;
+        const res = await client.send(
+          new GetObjectCommand({ Bucket: bucket, Key: item.Key }),
+        );
+        const body = res.Body;
+        if (!body || typeof body.transformToByteArray !== 'function') {
+          fail(`S3: пустой ответ при чтении ${item.Key}`);
+        }
+        const buf = Buffer.from(await body.transformToByteArray());
+        if (typeof item.Size === 'number' && item.Size !== buf.length) {
+          fail(`S3: размер ${item.Key} в листинге ${item.Size}, скачано ${buf.length}`);
+        }
+        const dest = path.join(tmpDir, item.Key);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, buf);
+        objects.push({ key: item.Key, size: buf.length, etag: item.ETag || null });
+        bytes += buf.length;
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+
+    if (objects.length === 0) {
+      fail('S3-бэкап: в бакете нет объектов по префиксу accounts/ — проверьте S3_BUCKET');
+    }
+
+    fs.writeFileSync(
+      path.join(tmpDir, 'manifest.json'),
+      JSON.stringify(
+        { createdAt: new Date().toISOString(), bucket, objects },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+    await archiveDir(tmpDir, targetFile);
+    return { objects: objects.length, bytes, bucket };
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+};
 
 
 const stamp = () => {
@@ -146,7 +263,37 @@ const rotate = () => {
 
   // ⭐ №395: фотофиксации — отдельный архив (в базе только метаданные/ключи).
   let photosInfo = null;
-  if (withFiles) {
+  if (withFiles && useS3) {
+    // ⭐ №416: фото в бакете — выгружаем объекты accounts/* и сверяем количество.
+    const photosFile = path.join(outDir, `photos-${stamp()}.tar.gz`);
+    const photosStarted = Date.now();
+    const s3 = await archiveS3Photos(photosFile);
+    const photosMs = Date.now() - photosStarted;
+    const fileEntries = await verifyPhotosArchive(photosFile);
+    if (fileEntries < s3.objects) {
+      fail(
+        `архив S3: записей ${fileEntries}, а объектов в бакете ${s3.objects} — архив неполный`,
+      );
+    }
+    const photosHash = sha256(photosFile);
+    fs.writeFileSync(`${photosFile}.sha256`, `${photosHash}  ${path.basename(photosFile)}\n`, 'utf8');
+    const photosSize = fs.statSync(photosFile).size;
+    photosInfo = {
+      mode: 's3',
+      bucket: s3.bucket,
+      objects: s3.objects,
+      bytes: s3.bytes,
+      file: path.basename(photosFile),
+      size: photosSize,
+      ms: photosMs,
+      sha256: photosHash,
+      entries: fileEntries,
+    };
+    log(
+      `фото (S3 ${s3.bucket}): ${humanSize(photosSize)} за ${photosMs} мс, объектов ${s3.objects} ` +
+        `(${humanSize(s3.bytes)}), записей в архиве ${fileEntries}`,
+    );
+  } else if (withFiles) {
     if (!fs.existsSync(photosDir)) {
       log(`фото: каталог ${photosDir} не найден — пропускаем (--no-files отключает шаг)`);
     } else {
@@ -159,7 +306,14 @@ const rotate = () => {
       const photosHash = sha256(photosFile);
       fs.writeFileSync(`${photosFile}.sha256`, `${photosHash}  ${path.basename(photosFile)}\n`, 'utf8');
       const photosSize = fs.statSync(photosFile).size;
-      photosInfo = { file: path.basename(photosFile), size: photosSize, ms: photosMs, sha256: photosHash, entries: fileEntries };
+      photosInfo = {
+        mode: 'disk',
+        file: path.basename(photosFile),
+        size: photosSize,
+        ms: photosMs,
+        sha256: photosHash,
+        entries: fileEntries,
+      };
       log(`фото: ${humanSize(photosSize)} за ${photosMs} мс, файлов в архиве ${fileEntries}`);
     }
   }
@@ -185,7 +339,9 @@ const rotate = () => {
   fs.appendFileSync(
     path.join(outDir, 'backup.log'),
     `${new Date().toISOString()}\t${summary.file}\t${size}\t${entries}\t${dumpMs}ms\t${hash}` +
-      `\t${photosInfo ? photosInfo.file : '-'}\t${photosInfo ? photosInfo.size : 0}\n`,
+      `\t${photosInfo ? photosInfo.file : '-'}\t${photosInfo ? photosInfo.size : 0}` +
+      `\t${photosInfo ? photosInfo.mode : '-'}` +
+      `\t${photosInfo && photosInfo.objects ? photosInfo.objects : '-'}\n`,
     'utf8',
   );
 })().catch((error) => fail(error.message));

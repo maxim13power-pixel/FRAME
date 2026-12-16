@@ -12,7 +12,7 @@ import {
   Stack,
 } from '@mui/material';
 import api from '../services/api';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import InputAdornment from '@mui/material/InputAdornment';
 import IconButton from '@mui/material/IconButton';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
@@ -129,12 +129,10 @@ const Login: React.FC = () => {
           alignItems: 'center',
         }}
       >
-        {/* ⭐ Продуктовое решение (шаг 64): ссылка на ВНЕШНИЙ сайт-заглушку.
-            URL временный — позже заменишь на реальный сайт FRAME. */}
+        {/* ⭐ №416: возврат на лендинг приложения (раньше вело во внешний мессенджер) */}
         <Link
-          href="https://web.max.ru/-77702883548569"
-          target="_blank"
-          rel="noopener noreferrer"
+          component={RouterLink}
+          to="/"
           underline="hover"
           sx={{ alignSelf: 'flex-start', mb: 1, color: '#1565c0', fontSize: '0.9rem' }}
         >

@@ -14,7 +14,7 @@ import {
   Stack,
 } from '@mui/material';
 import api from '../services/api';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import SmartCaptcha from '../components/SmartCaptcha';
@@ -184,11 +184,10 @@ const Register: React.FC = () => {
           alignItems: 'center',
         }}
       >
-        {/* ⭐ Ссылка на внешний сайт-заглушку (единообразно с Login) */}
+        {/* ⭐ №416: возврат на лендинг приложения (единообразно с Login) */}
         <Link
-          href="https://web.max.ru/-77702883548569"
-          target="_blank"
-          rel="noopener noreferrer"
+          component={RouterLink}
+          to="/"
           underline="hover"
           sx={{ alignSelf: 'flex-start', mb: 1, color: '#1565c0', fontSize: '0.9rem' }}
         >
