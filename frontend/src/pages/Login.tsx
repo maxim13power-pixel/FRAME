@@ -138,12 +138,10 @@ const Login: React.FC = () => {
         >
           ← Вернуться на сайт
         </Link>
-        {/* Логотип + название */}
+        {/* Логотип + название — ⭐ №417: ведёт на главную (раньше в Telegram-канал) */}
         <Box
-          component="a"
-          href="https://t.me/frame_inf"
-          target="_blank"
-          rel="noopener noreferrer"
+          component={RouterLink}
+          to="/"
           sx={{
             display: 'flex',
             flexDirection: 'column',

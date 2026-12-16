@@ -664,15 +664,27 @@ const Landing: React.FC = () => {
               >
                 Конфиденциальность
               </Box>
-              <Box
-                component="a"
-                href="https://t.me/frame_inf"
-                target="_blank"
-                rel="noopener noreferrer"
-                sx={{ color: colors.muted, fontSize: 13, textDecoration: 'none', '&:hover': { color: colors.blue } }}
-              >
-                Связаться
-              </Box>
+              {/* ⭐ №417: связаться — MAX, Telegram и почта (раньше только Telegram) */}
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Box sx={{ color: colors.muted, fontSize: 13 }}>Связаться:</Box>
+                {[
+                  { label: 'MAX', href: 'https://web.max.ru/-77702883548569' },
+                  { label: 'Telegram', href: 'https://t.me/frame_inf' },
+                  { label: 'Почта', href: 'mailto:support@frame-app.ru' },
+                ].map((contact) => (
+                  <Box
+                    key={contact.label}
+                    component="a"
+                    href={contact.href}
+                    {...(contact.href.startsWith('mailto')
+                      ? {}
+                      : { target: '_blank', rel: 'noopener noreferrer' })}
+                    sx={{ color: colors.muted, fontSize: 13, textDecoration: 'none', '&:hover': { color: colors.blue } }}
+                  >
+                    {contact.label}
+                  </Box>
+                ))}
+              </Stack>
             </Stack>
           </Stack>
         </Container>
