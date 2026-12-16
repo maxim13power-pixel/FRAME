@@ -22,7 +22,12 @@ param(
 
   [string]$Branch = 'main',
   [string]$RemoteBe = 'amvera-be',
-  [string]$RemoteFe = 'amvera-fe'
+  [string]$RemoteFe = 'amvera-fe',
+
+  # ⭐ №414: быстрый деплой — один сжатый коммит (force push) вместо subtree split.
+  # Split перебирает всю историю (~5 минут на 640 коммитов), сжатый коммит уходит за секунды.
+  # Минус: история в репозитории Amvera теряется (там остаётся один коммит «deploy: …»).
+  [switch]$Fast
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +58,27 @@ function Invoke-SubtreePush {
   if ((git remote) -notcontains $Remote) {
     Write-Host "ПРОПУСК $Label — нет remote '$Remote'" -ForegroundColor Yellow
     return $false
+  }
+
+  if ($Fast) {
+    Write-Host "→ ${Label}: быстрый деплой (сжатый коммит + force push)" -ForegroundColor Green
+    $tree = git rev-parse "${Branch}:$Prefix"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "ОШИБКА $Label — не удалось получить дерево ${Branch}:$Prefix" -ForegroundColor Red
+      return $false
+    }
+    $short = git rev-parse --short HEAD
+    $commit = git commit-tree $tree -m "deploy: $Label ($Branch@$short)"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "ОШИБКА $Label — git commit-tree не сработал" -ForegroundColor Red
+      return $false
+    }
+    git push --force $Remote "${commit}:master"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "ОШИБКА $Label (код $LASTEXITCODE) — force push отклонён" -ForegroundColor Red
+      return $false
+    }
+    return $true
   }
 
   Write-Host "→ ${Label}: git subtree push --prefix $Prefix $Remote ${Branch}:master" -ForegroundColor Green
