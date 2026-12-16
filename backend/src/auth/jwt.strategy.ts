@@ -3,6 +3,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { extractSessionTokenFromCookieHeader } from './session-cookie';
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
@@ -18,7 +19,15 @@ function getJwtSecret(): string {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private readonly prisma: PrismaService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      // ⭐ №413: dual-mode — сначала HttpOnly cookie браузера, затем прежний Bearer.
+      // Скрипты, регрессия и API-клиенты продолжают работать без изменений.
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        (request: unknown) => {
+          const headers = (request as { headers?: { cookie?: string } })?.headers;
+          return extractSessionTokenFromCookieHeader(headers?.cookie);
+        },
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+      ]),
       ignoreExpiration: false,
       secretOrKey: getJwtSecret(),
     });

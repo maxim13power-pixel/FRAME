@@ -1,6 +1,108 @@
 // backend/src/auth/auth.controller.spec.ts
-// ⭐ Заглушка: реальные unit-тесты контроллера добавятся отдельным срезом.
-// Оставлен валидный тест, чтобы пустой suite не ронял `npm test`.
-describe('AuthController', () => {
-  it.todo('unit-тесты AuthController будут добавлены');
+// ⭐ №413: cookie-сессия в контроллере входа + сохранение совместимости (Bearer).
+// CaptchaService тянет HttpModule/axios — контроллеру он не нужен (как в auth.service.spec)
+jest.mock('../captcha', () => ({ CaptchaService: class CaptchaService {} }));
+
+
+import { UnauthorizedException } from '@nestjs/common';
+import { AuthController } from './auth.controller';
+import { SESSION_COOKIE_NAME } from './session-cookie';
+
+const createResponse = () => ({ cookie: jest.fn(), clearCookie: jest.fn() });
+
+const createRequest = (extra: Record<string, unknown> = {}) => ({
+  headers: {},
+  ip: '5.5.5.5',
+  socket: { remoteAddress: '10.0.0.1' },
+  ...extra,
 });
+
+describe('AuthController (⭐ №413)', () => {
+  let authService: {
+    loginWithGuard: jest.Mock;
+    logoutAll: jest.Mock;
+    register: jest.Mock;
+  };
+  let controller: AuthController;
+  let response: ReturnType<typeof createResponse>;
+
+  beforeEach(() => {
+    authService = {
+      loginWithGuard: jest.fn().mockResolvedValue({
+        access_token: 'jwt-1',
+        user: { id: 7, name: 'Пётр' },
+      }),
+      logoutAll: jest.fn().mockResolvedValue({ ok: true }),
+      register: jest
+        .fn()
+        .mockResolvedValue({ message: 'Код отправлен на email', devCode: '123456' }),
+    };
+    controller = new AuthController(authService as never);
+    response = createResponse();
+  });
+
+  it('логин ставит HttpOnly cookie и по-прежнему отдаёт access_token (dual-mode)', async () => {
+    const result = await controller.login(
+      { email: 'a@b.c', password: 'secret-pass' } as never,
+      createRequest() as never,
+      response as never,
+    );
+
+    expect(response.cookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      'jwt-1',
+      expect.objectContaining({ httpOnly: true }),
+    );
+    expect(result.access_token).toBe('jwt-1');
+    expect(typeof result.sessionExpiresAt).toBe('string');
+    expect(authService.loginWithGuard).toHaveBeenCalledWith(
+      // без TRUST_PROXY_HOPS берётся адрес сокета (см. clientIpFromRequest)
+      expect.objectContaining({ identifier: 'a@b.c', ip: '10.0.0.1' }),
+    );
+  });
+
+  it('без email и телефона → 401, сервис не вызывается', async () => {
+    await expect(
+      controller.login(
+        { password: 'secret-pass' } as never,
+        createRequest() as never,
+        response as never,
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(authService.loginWithGuard).not.toHaveBeenCalled();
+  });
+
+  it('logout гасит cookie (идемпотентно, без guard)', () => {
+    expect(controller.logout(response as never)).toEqual({
+      message: 'Вы вышли из системы',
+    });
+    expect(response.clearCookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      expect.anything(),
+    );
+  });
+
+  it('logout-all отзывает токены и гасит cookie', async () => {
+    const result = await controller.logoutAll(
+      { user: { userId: 7 } } as never,
+      response as never,
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(authService.logoutAll).toHaveBeenCalledWith(7);
+    expect(response.clearCookie).toHaveBeenCalled();
+  });
+
+  it('register передаёт IP из x-forwarded-for', async () => {
+    await controller.register(
+      { email: 'a@b.c' } as never,
+      createRequest({ headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' } }) as never,
+    );
+
+    expect(authService.register).toHaveBeenCalledWith(
+      expect.anything(),
+      '9.9.9.9',
+    );
+  });
+});
+

@@ -3,12 +3,21 @@ import {
   Controller,
   Post,
   Req,
+  Res,
   UnauthorizedException,
   UseGuards,
   ValidationPipe,
   Request,
 } from '@nestjs/common';
-import type { Request as ExpressRequest } from 'express';
+import type {
+  Request as ExpressRequest,
+  Response as ExpressResponse,
+} from 'express';
+import {
+  clearSessionCookie,
+  clientIpFromRequest,
+  setSessionCookie,
+} from './session-cookie';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginDto } from './dto/login.dto';
@@ -27,6 +36,7 @@ export class AuthController {
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: LoginDto,
     @Request() request: ExpressRequest,
+    @Res({ passthrough: true }) response: ExpressResponse,
   ) {
     // ⭐ Поддерживаем и phone, и email (согласно PROJECT_STATUS_v9.md)
     const identifier = dto.phone || dto.email;
@@ -34,27 +44,46 @@ export class AuthController {
       throw new UnauthorizedException('Укажите телефон или email');
     }
     // ⭐ №217: вход идёт через защиту от перебора (капча после 3 неудач, блок после 5)
-    return this.authService.loginWithGuard({
+    const result = await this.authService.loginWithGuard({
       identifier,
       password: dto.password,
       rememberMe: dto.rememberMe,
       captchaToken: dto.captchaToken,
       ip: this.clientIp(request),
     });
+    // ⭐ №413: cookie-сессия для браузера. access_token в ответе оставляем до
+    // перевода фронта на cookie (dual-mode), иначе сломаем текущий клиент и скрипты.
+    const sessionExpiresAt = setSessionCookie(
+      response,
+      result.access_token,
+      dto.rememberMe,
+    );
+    return { ...result, sessionExpiresAt };
   }
 
-  // ⭐ №217: реальный IP клиента (за прокси Railway/Amvera — x-forwarded-for)
+  /** ⭐ №217/№413: IP клиента с учётом доверенного прокси (см. session-cookie.ts). */
   private clientIp(request: ExpressRequest): string {
-    const forwardedFor = request.headers['x-forwarded-for'] as string | undefined;
-    if (forwardedFor) return forwardedFor.split(',')[0].trim();
-    return (request.connection as { remoteAddress?: string })?.remoteAddress ?? '';
+    return clientIpFromRequest(request);
+  }
+
+  /** ⭐ №413: выход — гасим cookie даже если токен уже истёк (идемпотентно). */
+  @Post('logout')
+  logout(@Res({ passthrough: true }) response: ExpressResponse) {
+    clearSessionCookie(response);
+    return { message: 'Вы вышли из системы' };
   }
 
   // ⭐ №160: «Выйти на всех устройствах» — отзывает все выданные JWT
   @Post('logout-all')
   @UseGuards(JwtAuthGuard)
-  async logoutAll(@Req() req) {
-    return this.authService.logoutAll(req.user.userId);
+  async logoutAll(
+    @Req() req,
+    @Res({ passthrough: true }) response: ExpressResponse,
+  ) {
+    const result = await this.authService.logoutAll(req.user.userId);
+    // ⭐ №413: вместе с отзывом токенов гасим и cookie-сессию
+    clearSessionCookie(response);
+    return result;
   }
 
   // ⭐ №215: смена пароля из настроек (текущий пароль обязателен)
@@ -75,16 +104,9 @@ export class AuthController {
     dto: RegisterDto,
     @Request() request: ExpressRequest,
   ) {
-    // ⭐ Шаг 77: извлекаем IP из x-forwarded-for (Yandex SmartCaptcha требует реальный IP)
-    // Формат: "ip1, ip2, ip3" — берём первый (самый левый) элемент
-    const forwardedFor = request.headers['x-forwarded-for'] as
-      | string
-      | undefined;
-    const ip = forwardedFor
-      ? forwardedFor.split(',')[0].trim()
-      : (request.connection as any)?.remoteAddress;
-
-    return this.authService.register(dto, ip);
+    // ⭐ Шаг 77/№413: IP клиента для SmartCaptcha — через общий хелпер (учитывает
+    // доверенный прокси, если задан TRUST_PROXY_HOPS).
+    return this.authService.register(dto, clientIpFromRequest(request));
   }
 
   // ⭐ №122b: запрос кода верификации email (повторная отправка)
