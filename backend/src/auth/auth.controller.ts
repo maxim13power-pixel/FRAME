@@ -114,7 +114,8 @@ export class AuthController {
       const profile = await this.yandex.fetchProfile(accessToken);
       const session = await this.yandex.loginWithProfile(profile, false);
       setSessionCookie(response, session.access_token, false);
-      return response.redirect(`${frontend}/?oauth=ok`);
+      // ⭐ №421: не на «/» (там лендинг для гостей), а на шаг, который подхватит сессию
+      return response.redirect(`${frontend}/oauth/done`);
     } catch (e) {
       return fail(e instanceof Error ? e.message : 'неизвестная ошибка');
     }

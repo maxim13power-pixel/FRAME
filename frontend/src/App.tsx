@@ -15,6 +15,7 @@ import { PENDING_INVITE_KEY, safeGetString } from './utils/storage';
 // Раньше первый вход тянул сразу все 24 страницы в одном бандле.
 const Landing = lazy(() => import('./pages/Landing'));
 const Login = lazy(() => import('./pages/Login'));
+const OAuthDone = lazy(() => import('./pages/OAuthDone')); // ⭐ №421
 const Register = lazy(() => import('./pages/Register'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword')); // ⭐ P0-4
@@ -82,6 +83,8 @@ const AppRoutes = () => {
         element={token ? <Navigate to="/" replace /> : <ForgotPassword />}
       />
       <Route path="/reset-password" element={<ResetPassword />} /> {/* ⭐ P0-4 */}
+      {/* ⭐ №421: возврат от Яндекса — сессия уже в cookie, остаётся открыть приложение */}
+      <Route path="/oauth/done" element={<OAuthDone />} />
       {/*  Публичные правовые документы (доступны и гостям до регистрации) */}
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
