@@ -57,6 +57,8 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  // ⭐ №432: короткая «вспышка» при съёмке — по ощущениям ближе к настоящей камере.
+  const [flash, setFlash] = useState(false);
   // objectURL превью нужно освобождать — храним актуальный список для cleanup
   const urlsRef = useRef<string[]>([]);
 
@@ -151,6 +153,11 @@ const PhotoCaptureDialog: React.FC<Props> = ({
       return;
     }
     const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    // ⭐ №432: вспышка + короткая вибрация, затем возвращаемся к очереди фото.
+    setFlash(true);
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(30);
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    setFlash(false);
     closeCamera();
     void addFiles([file]);
   };
@@ -385,25 +392,25 @@ const PhotoCaptureDialog: React.FC<Props> = ({
       </DialogActions>
     </Dialog>
 
-    {/* ⭐ №428: съёмка внутри приложения — браузер не должен открывать галерею */}
-    <Dialog open={cameraOpen} onClose={closeCamera} fullScreen={fullScreen} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 6 }}>
-        Съёмка
-        <IconButton
-          onClick={closeCamera}
-          sx={{ position: 'absolute', right: 8, top: 8 }}
-          aria-label="Закрыть камеру"
-        >
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
-      <DialogContent dividers>
+    {/* ⭐ №432: съёмка — ПОЛНОЭКРАННАЯ, как системная камера. Владелец проверил /camera-test:
+        в его браузере ЛЮБОЙ file-input с capture открывает галерею, поэтому системный выбор
+        невозможен — делаем свою камеру иммерсивной: видео на весь экран, без заголовка и рамки. */}
+    <Dialog
+      open={cameraOpen}
+      onClose={closeCamera}
+      fullScreen
+      slotProps={{ paper: { sx: { bgcolor: '#000', backgroundImage: 'none' } } }}
+    >
+      <Box sx={{ position: 'relative', width: '100%', height: '100%', bgcolor: '#000', overflow: 'hidden' }}>
         {cameraError ? (
-          <Stack spacing={1.5}>
-            <Alert severity="warning">{cameraError}</Alert>
+          <Stack
+            spacing={2}
+            sx={{ height: '100%', px: 3, justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}
+          >
+            <Alert severity="warning" sx={{ maxWidth: 420, textAlign: 'left' }}>{cameraError}</Alert>
             {/* ⭐ №429: не оставляем человека в тупике — можно выбрать фото из галереи */}
             <Button
-              variant="outlined"
+              variant="contained"
               startIcon={<PhotoLibraryIcon />}
               onClick={() => {
                 closeCamera();
@@ -413,19 +420,13 @@ const PhotoCaptureDialog: React.FC<Props> = ({
             >
               Выбрать из галереи
             </Button>
+            <Button onClick={closeCamera} sx={{ color: 'rgba(255,255,255,0.8)', textTransform: 'none' }}>
+              Закрыть
+            </Button>
           </Stack>
         ) : (
-          <Box
-            sx={{
-              position: 'relative',
-              borderRadius: 2,
-              overflow: 'hidden',
-              bgcolor: '#000',
-              minHeight: 200,
-              display: 'grid',
-              placeItems: 'center',
-            }}
-          >
+          <>
+            {/* Видео на весь экран: object-fit cover — как в камере, без «окошка» и полей */}
             <video
               ref={(el) => {
                 // ⭐ №429: поток могли получить ДО монтирования <video> — вешаем здесь
@@ -438,28 +439,116 @@ const PhotoCaptureDialog: React.FC<Props> = ({
               autoPlay
               muted
               playsInline
-              style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain', display: 'block' }}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                background: '#000',
+                display: 'block',
+              }}
             />
+
             {cameraStarting && (
-              <Box sx={{ position: 'absolute', display: 'flex', alignItems: 'center', gap: 1, color: '#fff' }}>
-                <CircularProgress size={18} sx={{ color: '#fff' }} />
+              <Box
+                sx={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 1,
+                  color: '#fff',
+                }}
+              >
+                <CircularProgress size={20} sx={{ color: '#fff' }} />
                 <Typography variant="body2">Включаем камеру…</Typography>
               </Box>
             )}
-          </Box>
+
+            {/* ⭐ №432: вспышка затвора */}
+            <Box
+              sx={{
+                position: 'absolute',
+                inset: 0,
+                bgcolor: '#fff',
+                opacity: flash ? 0.85 : 0,
+                transition: 'opacity 120ms ease-out',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Закрыть — сверху справа, с отступом под «челку» */}
+            <IconButton
+              onClick={closeCamera}
+              aria-label="Закрыть камеру"
+              sx={{
+                position: 'absolute',
+                top: 'calc(8px + env(safe-area-inset-top))',
+                right: 8,
+                color: '#fff',
+                bgcolor: 'rgba(0,0,0,0.35)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' },
+              }}
+            >
+              <CloseIcon />
+            </IconButton>
+
+            {/* Нижняя панель: подсказка, крупный затвор, галерея */}
+            <Box
+              sx={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                px: 2,
+                pt: 3,
+                pb: 'calc(16px + env(safe-area-inset-bottom))',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 1,
+                background: 'linear-gradient(to top, rgba(0,0,0,0.65), rgba(0,0,0,0))',
+              }}
+            >
+              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+                Наведите на объект и нажмите затвор
+              </Typography>
+              <Box
+                component="button"
+                type="button"
+                onClick={() => void takeShot()}
+                disabled={cameraStarting}
+                aria-label="Снять"
+                sx={{
+                  width: 76,
+                  height: 76,
+                  p: 0,
+                  borderRadius: '50%',
+                  border: '4px solid #fff',
+                  bgcolor: 'rgba(255,255,255,0.25)',
+                  cursor: 'pointer',
+                  transition: 'transform 80ms ease-out, background-color 80ms ease-out',
+                  '&:active': { bgcolor: '#fff', transform: 'scale(0.94)' },
+                  '&:disabled': { opacity: 0.5, cursor: 'default' },
+                }}
+              />
+              <Button
+                size="small"
+                startIcon={<PhotoLibraryIcon />}
+                onClick={() => {
+                  closeCamera();
+                  galleryRef.current?.click();
+                }}
+                sx={{ color: 'rgba(255,255,255,0.85)', textTransform: 'none' }}
+              >
+                Из галереи
+              </Button>
+            </Box>
+          </>
         )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={closeCamera} sx={{ textTransform: 'none' }}>Закрыть</Button>
-        <Button
-          variant="contained"
-          onClick={() => void takeShot()}
-          disabled={cameraStarting || Boolean(cameraError)}
-          sx={{ textTransform: 'none' }}
-        >
-          Снять
-        </Button>
-      </DialogActions>
+      </Box>
     </Dialog>
     </>
   );
