@@ -7032,6 +7032,39 @@ dual-mode для Bearer, скоуп-крип: exports/overrides/lockfile, баз
 а в localStorage нет ключа `token`. На стенде пока не заданы `TRUST_PROXY_HOPS` и
 `SESSION_COOKIE_SECURE` — на работу в development это не влияет, но перед прод-режимом нужны.
 
+## ⭐ №418 — ПЕРЕЕЗД НА ПРОД-ДОМЕНЫ И ЗАКРЫТАЯ ДЫРА В КАПЧЕ (17.12.2026)
+
+ЧТО СДЕЛАНО:
+ • привязаны домены: `frame-app.ru` (+ `www`) → фронт, `api.frame-app.ru` → бэкенд
+   (A `frame-app.ru` → 185.147.26.234, CNAME `www`/`api` → `edge.msk1.amvera.tech`,
+   TXT `_amvera`, `_amvera.api`, `_amvera.www`);
+ • `frontend/.env.production` → `VITE_API_BASE_URL=https://api.frame-app.ru` (временный
+   стендовый адрес убран), фронт пересобран и задеплоен;
+ • бэкенд переведён в прод-режим (`NODE_ENV=production`, ключ капчи, SMTP, `TRUST_PROXY_HOPS=1`,
+   `SESSION_COOKIE_SECURE=1`), `db:seed:plans` из `amvera.yaml` убран (планы уже в БД);
+ • **найдена и закрыта дыра**: регистрация с заведомо фейковым токеном капчи проходила (201).
+   Причина двойная — `CaptchaService` при сбое запроса к Яндексу возвращал `true` (fail-open),
+   а старый хост `smartcaptcha.yandexcloud.net` с сети Amvera недоступен. Исправлено:
+   – хост валидации → `smartcaptcha.cloud.yandex.ru` (канонический по документации);
+   – политика: dev — пропускаем, prod — **fail-closed**; переопределение `CAPTCHA_FAIL_OPEN=1|0`;
+   – `captcha.service.spec.ts`: 6 тестов (пустой токен, нет ключа dev/prod, ok, failed,
+     сеть упала в prod/dev, переопределение флагом).
+
+ПРОВЕРКИ (боевой домен):
+ • `GET https://api.frame-app.ru/health` → 200;
+ • регистрация **без** токена капчи → 400 «Капча обязательна» (значит prod-режим включён);
+ • регистрация с фейковым токеном → **400 «Капча не пройдена»** (до фикса было 201);
+ • preflight `OPTIONS /auth/login` с `Origin: https://frame-app.ru` → 204,
+   `access-control-allow-origin: https://frame-app.ru`, `credentials: true`;
+ • `GET /objects` без токена → 401; `GET /billing/me` без токена → 401 (не 500);
+ • локально: `tsc` 0, Jest **58 сьютов / 608 тестов**; тестовые `verification_tokens`
+   (`prodprobe@local.test`) удалены, `*@local.test` = 0.
+
+НЕ ДОВЕРЕНО: реальная регистрация через браузер с живой капчей не прогонялась — нужно добавить
+`frame-app.ru` и `www.frame-app.ru` в разрешённые домены SmartCaptcha; публичный DNS
+`frame-app.ru` на Google (`8.8.8.8`) ещё отдавал старый IP (кэш до часа), на `1.1.1.1` — уже
+новый. Виджет капчи на новом домене и вход по cookie (Secure) — проверить глазами.
+
 ## ⭐ №416 — ССЫЛКА «ВЕРНУТЬСЯ НА САЙТ» И БЭКАП ФОТО ИЗ S3 (16.12.2026)
 
 ЧТО СДЕЛАНО:

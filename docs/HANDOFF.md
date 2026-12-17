@@ -1029,6 +1029,18 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §246 — **прод-домены и дыра в капче (№418, 17.12.2026)**: привязаны `frame-app.ru` (+www) к
+  фронту и `api.frame-app.ru` к бэкенду (A → 185.147.26.234, CNAME → edge.msk1.amvera.tech,
+  TXT `_amvera`/`_amvera.api`/`_amvera.www`); фронт собран с `VITE_API_BASE_URL=https://api.frame-app.ru`;
+  бэкенд в прод-режиме (`NODE_ENV=production`, ключ капчи, SMTP, `TRUST_PROXY_HOPS=1`,
+  `SESSION_COOKIE_SECURE=1`), `db:seed:plans` из старта убран. **Найдена дыра:** регистрация с
+  фейковым токеном капчи давала 201 — `CaptchaService` при сбое запроса к Яндексу возвращал true
+  (fail-open), а старый хост `smartcaptcha.yandexcloud.net` с сети Amvera недоступен. Исправлено:
+  канонический хост `smartcaptcha.cloud.yandex.ru`, политика prod = fail-closed (dev — fail-open),
+  флаг `CAPTCHA_FAIL_OPEN`, 6 unit-тестов. Проверено на боевом домене: без токена 400 «Капча
+  обязательна», с фейковым 400 «Капча не пройдена», preflight 204 с origin frame-app.ru, 401 без
+  токена. Jest 58/608, tsc 0. Осталось: добавить `frame-app.ru` и `www` в домены SmartCaptcha и
+  проверить регистрацию из браузера; Google DNS ещё кэшировал старый IP (до часа).
 - §244 — **ссылка на лендинг и S3-бэкап фото (№416, 16.12.2026)**: «← Вернуться на сайт» в
   Login/Register больше не ведёт во внешний мессенджер, это внутренний переход на `/`
   (`RouterLink`). `db-backup.js` получил режим `--s3` (или авто по `STORAGE_BACKEND=s3`):
