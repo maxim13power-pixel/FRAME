@@ -1,10 +1,11 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 17.12.2026 (после №437) — читать первым.**
-> `main` = HEAD после №437 (`git --no-pager log -1`), дерево чистое; `push origin main` делает
-> владелец (правило `.clinerules`). Прод: `https://frame-app.ru` (фронт) →
-> `https://api.frame-app.ru` (бэк) на Amvera. Локально: backend `:3000`, frontend `:5000`,
-> БД `127.0.0.1:5433` (в `backend/.env`).
+> **ОБНОВЛЕНИЕ 18.12.2026 (после №438) — читать первым.**
+> `main` = HEAD после №438 (`git --no-pager log -1`), дерево чистое; `push origin main` делает
+> владелец (правило `.clinerules`). Деплой №438 прошёл после сбоя git Amvera (три раза `HTTP 503`);
+> прод отдаёт `index-oX7fTqIQ.js`.
+> Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
+> Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >
 > **Сделано за 17.12.2026:** №419 вход через Яндекс ID (`oauth_accounts`, `state` HMAC,
 > `/auth/oauth/yandex/start|callback`, `GET /auth/me`); №420 диагностика капчи (причина отказа
