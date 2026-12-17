@@ -1029,6 +1029,17 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §248 — **капча: «проверка не проходит» (№420, 17.12.2026)**: виджет рендерился, но валидация
+  падала. Чтобы не гадать, `CaptchaService` теперь запоминает причину отказа (`lastFailure`,
+  `lastTransportError`: HTTP-статус + тело ответа Яндекса) и отдаёт её в тексте 400
+  («Капча не пройдена. Попробуйте ещё раз. (…)»); таймаут поднят 5 → 8 с. Живая проверка на прод-домене
+  показала настоящую причину: **`HTTP 403 {"status":"failed","message":"Authentication failed.
+  Invalid secret."}`** — то есть `SMARTCAPTCHA_SERVER_KEY` в панели Amvera неверный (ключ из `.env`
+  при этом валиден: Яндекс отвечает 200 «Invalid or expired Token»). Фронт: контейнер виджета
+  300×102 (был обрезан, из-за чего не было видно ни задания, ни ошибки), канонический хост
+  `smartcaptcha.cloud.yandex.ru` вместо устаревшего `smartcaptcha.yandexcloud.net`, подсказка
+  «Поставьте галочку» и локальная проверка токена до запроса. Тесты: `captcha.service.spec` 12,
+  Jest **59/628**, tsc 0. Осталось: вписать верный серверный ключ в панель и перезапустить.
 - §247 — **вход через Яндекс ID (№419, 17.12.2026)**: authorization code flow на нашем бэкенде.
   `GET /auth/oauth/yandex/start` → 302 на `oauth.yandex.ru/authorize` со stateless `state`
   (`exp.hmac`, 10 мин, подпись `JWT_SECRET`/`OAUTH_STATE_SECRET`); `GET /auth/oauth/yandex/callback`
