@@ -29,7 +29,10 @@ export class EmailService {
     this.fromEmail =
       process.env.SMTP_FROM ||
       process.env.BREVO_FROM_EMAIL ||
-      'noreply@frame.app';
+      // ⭐ №423: если SMTP_FROM не задан — берём сам ящик, а не выдуманный домен
+      // (был 'noreply@frame.app' — домен без дефиса, письма ловили бы DMARC-фильтры)
+      user ||
+      'noreply@frame-app.ru';
 
     if (!host || !user || !pass) {
       this.logger.warn('⚠️ SMTP не настроен — письма отправляться не будут');

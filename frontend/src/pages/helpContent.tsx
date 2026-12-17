@@ -2,6 +2,7 @@
 // а не от кнопок. Ссылки поддержки — Telegram / MAX / e-mail.
 import React from 'react';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
+import { MAX_URL, SUPPORT_EMAIL, TELEGRAM_URL } from '../utils/contacts'; // ⭐ №423
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import PriceChangeIcon from '@mui/icons-material/PriceChange';
 import HomeIcon from '@mui/icons-material/Home';
@@ -34,9 +35,11 @@ export interface HelpSection {
 }
 
 export const SUPPORT_LINKS: HelpLink[] = [
-  { label: 'Написать на noreply@frame-app.ru', href: 'mailto:noreply@frame-app.ru' },
-  { label: 'Telegram-канал', href: 'https://t.me/frame_pub' },
-  { label: 'MAX-канал', href: 'https://max.ru/channel_frame_news' },
+  // ⭐ №423: адреса из одного источника (utils/contacts.ts) — раньше здесь были
+  // noreply@frame-app.ru и другой MAX-канал, чем на лендинге.
+  { label: `Написать на ${SUPPORT_EMAIL}`, href: `mailto:${SUPPORT_EMAIL}` },
+  { label: 'Telegram-канал', href: TELEGRAM_URL },
+  { label: 'MAX-канал', href: MAX_URL },
 ];
 
 export const helpSections: HelpSection[] = [

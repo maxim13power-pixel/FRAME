@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Accordion,
@@ -21,6 +21,7 @@ import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import QueryStatsRoundedIcon from '@mui/icons-material/QueryStatsRounded';
+import { CONTACT_LINKS } from '../utils/contacts'; // ⭐ №423: MAX / Telegram / почта
 
 const colors = {
   ink: '#152b45',
@@ -89,12 +90,37 @@ const faq = [
   },
 ];
 
+// ⭐ №423: слот под РЕАЛЬНЫЕ скриншоты приложения. Файла ещё нет — показываем прежнюю
+// иллюстрацию (fallback), чтобы деплой не ломал первый экран. Достаточно положить
+// frontend/public/images/app-estimate.png и app-progress.png — подхватится само.
+const Shot: React.FC<{ src: string; fallback: string; alt: string }> = ({ src, fallback, alt }) => {
+  const [current, setCurrent] = useState(src);
+  return (
+    <Box
+      component="img"
+      src={current}
+      alt={alt}
+      loading="lazy"
+      onError={() => {
+        if (current !== fallback) setCurrent(fallback);
+      }}
+      sx={{
+        display: 'block',
+        width: '100%',
+        aspectRatio: { xs: '16 / 11', md: '1.28' },
+        objectFit: 'cover',
+      }}
+    />
+  );
+};
+
 const ProductPreview: React.FC = () => (
   <Box
-    aria-label="Иллюстрации строительного объекта и рабочего плана"
+    aria-label="Скриншоты интерфейса FRAME"
     sx={{
       position: 'relative',
-      pb: { xs: 7, sm: 9 },
+      // ⭐ №423: на телефоне вторая карточка не наезжает — резерв под неё не нужен
+      pb: { xs: 0, sm: 9 },
     }}
   >
     <Paper
@@ -105,17 +131,10 @@ const ProductPreview: React.FC = () => (
         boxShadow: '0 30px 80px rgba(27, 54, 91, .18)',
       }}
     >
-      <Box
-        component="img"
-        src="/images/landing-construction.svg"
-        alt="Иллюстрация строительной площадки"
-        loading="lazy"
-        sx={{
-          display: 'block',
-          width: '100%',
-          aspectRatio: '1.28',
-          objectFit: 'cover',
-        }}
+      <Shot
+        src="/images/app-estimate.png"
+        fallback="/images/landing-construction.svg"
+        alt="Смета FRAME: план и факт по работам"
       />
     </Paper>
     <Paper
@@ -131,17 +150,10 @@ const ProductPreview: React.FC = () => (
         boxShadow: '0 18px 42px rgba(24, 48, 78, .2)',
       }}
     >
-      <Box
-        component="img"
-        src="/images/landing-work-plan.svg"
-        alt="Иллюстрация рабочего плана строительства"
-        loading="lazy"
-        sx={{
-          display: 'block',
-          width: '100%',
-          aspectRatio: '1.28',
-          objectFit: 'cover',
-        }}
+      <Shot
+        src="/images/app-progress.png"
+        fallback="/images/landing-work-plan.svg"
+        alt="Фиксации объёмов и фото работ в FRAME"
       />
     </Paper>
   </Box>
@@ -179,7 +191,7 @@ const SectionHeading: React.FC<{
       {title}
     </Typography>
     {description && (
-      <Typography sx={{ mt: 1.5, color: colors.muted, fontSize: 16, lineHeight: 1.7 }}>
+      <Typography sx={{ mt: 1.5, color: colors.muted, fontSize: 16, lineHeight: { xs: 1.55, md: 1.7 } }}>
         {description}
       </Typography>
     )}
@@ -205,7 +217,7 @@ const Landing: React.FC = () => {
         }}
       >
         <Container maxWidth="xl">
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: 76 }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: { xs: 60, md: 76 } }}>
             <Box
               component={RouterLink}
               to="/"
@@ -279,13 +291,13 @@ const Landing: React.FC = () => {
             'radial-gradient(ellipse at 82% 10%, rgba(198, 219, 251, .52), transparent 35%), linear-gradient(180deg, #f7faff 0%, #fff 86%)',
         }}
       >
-        <Container maxWidth="xl" sx={{ pt: { xs: 7, md: 11 }, pb: { xs: 8, md: 12 } }}>
+        <Container maxWidth="xl" sx={{ pt: { xs: 3, md: 11 }, pb: { xs: 5, md: 12 } }}>
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
               alignItems: 'center',
-              gap: { xs: 6, md: 8 },
+              gap: { xs: 3.5, md: 8 },
             }}
           >
             <Box>
@@ -302,13 +314,13 @@ const Landing: React.FC = () => {
               <Typography
                 component="h1"
                 sx={{
-                  mt: 2.5,
+                  mt: { xs: 1.5, md: 2.5 },
                   maxWidth: 620,
                   color: colors.ink,
-                  fontSize: { xs: 42, sm: 54, lg: 66 },
+                  fontSize: { xs: 34, sm: 48, md: 56, lg: 66 },
                   fontWeight: 850,
-                  lineHeight: 1.02,
-                  letterSpacing: { xs: '-1.8px', md: '-3px' },
+                  lineHeight: { xs: 1.1, md: 1.04 },
+                  letterSpacing: { xs: '-0.8px', md: '-2.4px' },
                 }}
               >
                 Смета и ход работ
@@ -318,16 +330,16 @@ const Landing: React.FC = () => {
               </Typography>
               <Typography
                 sx={{
-                  mt: 2.5,
+                  mt: { xs: 2, md: 2.5 },
                   maxWidth: 550,
                   color: colors.muted,
                   fontSize: { xs: 17, md: 19 },
-                  lineHeight: 1.7,
+                  lineHeight: { xs: 1.55, md: 1.7 },
                 }}
               >
                 Фиксируйте выполненные объёмы, добавляйте фото к работам и сверяйте план с фактом по каждому объекту.
               </Typography>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 3.5 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: { xs: 2.5, md: 3.5 } }}>
                 <Button
                   variant="contained"
                   disableElevation
@@ -349,6 +361,8 @@ const Landing: React.FC = () => {
                   href="#features"
                   variant="outlined"
                   sx={{
+                    // ⭐ №423: на телефоне вторая кнопка съедала треть первого экрана
+                    display: { xs: 'none', sm: 'inline-flex' },
                     minHeight: 54,
                     px: 3,
                     borderRadius: 2.5,
@@ -362,7 +376,7 @@ const Landing: React.FC = () => {
                   Посмотреть возможности
                 </Button>
               </Stack>
-              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 3 }}>
+              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: { xs: 2, md: 3 } }}>
                 <CheckCircleRoundedIcon sx={{ color: colors.green, fontSize: 17 }} />
                 <Typography sx={{ color: colors.muted, fontSize: 13, fontWeight: 600 }}>
                   Без оплаты на старте
@@ -374,7 +388,7 @@ const Landing: React.FC = () => {
         </Container>
       </Box>
 
-      <Box id="features" sx={{ py: { xs: 8, md: 12 }, scrollMarginTop: 96 }}>
+      <Box id="features" sx={{ py: { xs: 5, md: 12 }, scrollMarginTop: 96 }}>
         <Container maxWidth="xl">
           <SectionHeading
             eyebrow="Рабочие инструменты прораба"
@@ -386,7 +400,7 @@ const Landing: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
               gap: 2,
-              mt: 5,
+              mt: { xs: 3, md: 5 },
             }}
           >
             {features.map((feature) => (
@@ -395,7 +409,8 @@ const Landing: React.FC = () => {
                 elevation={0}
                 sx={{
                   p: { xs: 2.5, md: 3 },
-                  minHeight: 205,
+                  // ⭐ №423: на телефоне карточка не тянется до 205px — половина была пустой
+                  minHeight: { xs: 'auto', md: 205 },
                   border: `1px solid ${colors.border}`,
                   borderRadius: 3.5,
                   transition: 'transform .2s ease, box-shadow .2s ease, border-color .2s ease',
@@ -432,7 +447,7 @@ const Landing: React.FC = () => {
         </Container>
       </Box>
 
-      <Box id="how-it-works" sx={{ py: { xs: 8, md: 11 }, bgcolor: colors.canvas, scrollMarginTop: 96 }}>
+      <Box id="how-it-works" sx={{ py: { xs: 5, md: 11 }, bgcolor: colors.canvas, scrollMarginTop: 96 }}>
         <Container maxWidth="xl">
           <SectionHeading
             eyebrow="Простой рабочий процесс"
@@ -444,7 +459,7 @@ const Landing: React.FC = () => {
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
               gap: 2,
-              mt: 5,
+              mt: { xs: 3, md: 5 },
             }}
           >
             {[
@@ -502,7 +517,7 @@ const Landing: React.FC = () => {
         </Container>
       </Box>
 
-      <Box id="start" sx={{ py: { xs: 8, md: 12 }, scrollMarginTop: 96 }}>
+      <Box id="start" sx={{ py: { xs: 5, md: 12 }, scrollMarginTop: 96 }}>
         <Container maxWidth="lg">
           <Paper
             elevation={0}
@@ -511,7 +526,7 @@ const Landing: React.FC = () => {
               overflow: 'hidden',
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: '1.2fr .8fr' },
-              gap: 4,
+              gap: { xs: 2.5, md: 4 },
               p: { xs: 3, sm: 5, md: 7 },
               borderRadius: { xs: 4, md: 6 },
               bgcolor: '#142f50',
@@ -519,8 +534,8 @@ const Landing: React.FC = () => {
               '&:after': {
                 content: '""',
                 position: 'absolute',
-                width: 360,
-                height: 360,
+                width: { xs: 220, md: 360 },
+                height: { xs: 220, md: 360 },
                 right: -120,
                 top: -190,
                 borderRadius: '50%',
@@ -573,6 +588,8 @@ const Landing: React.FC = () => {
                 position: 'relative',
                 zIndex: 1,
                 alignSelf: 'center',
+                // ⭐ №423: на телефоне чек-лист дублировал текст выше и добавлял ~140px пустоты
+                display: { xs: 'none', md: 'flex' },
                 p: { xs: 2.25, sm: 3 },
                 border: '1px solid rgba(255,255,255,.16)',
                 borderRadius: 3.5,
@@ -597,15 +614,16 @@ const Landing: React.FC = () => {
         </Container>
       </Box>
 
-      <Box id="faq" sx={{ py: { xs: 7, md: 10 }, bgcolor: colors.canvas, scrollMarginTop: 96 }}>
+      <Box id="faq" sx={{ py: { xs: 4.5, md: 10 }, bgcolor: colors.canvas, scrollMarginTop: 96 }}>
         <Container maxWidth="md">
           <SectionHeading eyebrow="Вопросы и ответы" title="Перед началом работы" />
-          <Box sx={{ mt: 4 }}>
-            {faq.map((item, index) => (
+          <Box sx={{ mt: { xs: 2.5, md: 4 } }}>
+            {faq.map((item) => (
               <Accordion
                 key={item.question}
                 elevation={0}
-                defaultExpanded={index === 0}
+                // ⭐ №423: на телефоне первый открытый вопрос съедал ~90px и отодвигал контакты
+                defaultExpanded={false}
                 sx={{
                   mb: 1.25,
                   overflow: 'hidden',
@@ -667,15 +685,19 @@ const Landing: React.FC = () => {
               {/* ⭐ №417: связаться — MAX, Telegram и почта (раньше только Telegram) */}
               <Stack direction="row" spacing={1.5} alignItems="center">
                 <Box sx={{ color: colors.muted, fontSize: 13 }}>Связаться:</Box>
-                {[
-                  { label: 'MAX', href: 'https://web.max.ru/-77702883548569' },
-                  { label: 'Telegram', href: 'https://t.me/frame_inf' },
-                  { label: 'Почта', href: 'mailto:support@frame-app.ru' },
-                ].map((contact) => (
+                {CONTACT_LINKS.map((contact) => (
                   <Box
                     key={contact.label}
                     component="a"
                     href={contact.href}
+                    title={contact.href.startsWith('mailto') ? `Написать на ${contact.href.replace('mailto:', '')}` : undefined}
+                    onClick={() => {
+                      // ⭐ №423: если на устройстве нет почтового клиента, mailto молча
+                      // ничего не делает — кладём адрес в буфер, чтобы было что вставить.
+                      if (contact.href.startsWith('mailto')) {
+                        void navigator.clipboard?.writeText(contact.href.replace('mailto:', '')).catch(() => undefined);
+                      }
+                    }}
                     {...(contact.href.startsWith('mailto')
                       ? {}
                       : { target: '_blank', rel: 'noopener noreferrer' })}
