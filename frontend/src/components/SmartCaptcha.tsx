@@ -32,6 +32,7 @@ const SmartCaptcha: React.FC<SmartCaptchaProps> = ({
   const containerIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [hasToken, setHasToken] = useState(false);
 
   useEffect(() => {
     if (!sitekey) {
@@ -44,7 +45,11 @@ const SmartCaptcha: React.FC<SmartCaptchaProps> = ({
     // ⭐ Создаём div для Яндекса через DOM API — React его не трогает
     if (hostRef.current && !captchaDivRef.current) {
       const div = document.createElement('div');
-      div.style.minHeight = '100px';
+      // ⭐ №420: чекбокс-виджет Яндекса — 300×102. Контейнер уже этого размера
+      // обрезал iframe, и «проверка не проходила» (не видно ни окна задания, ни ошибки).
+      div.style.minHeight = '102px';
+      div.style.minWidth = '300px';
+      div.style.width = '100%';
       hostRef.current.appendChild(div);
       captchaDivRef.current = div;
     }
@@ -60,7 +65,7 @@ const SmartCaptcha: React.FC<SmartCaptchaProps> = ({
         }
         const script = document.createElement('script');
         script.id = SCRIPT_ID;
-        script.src = 'https://smartcaptcha.yandexcloud.net/captcha.js?render=onload';
+        script.src = 'https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload';
         script.async = true;
         script.onload = () => resolve();
         script.onerror = () => reject(new Error('Script load failed'));
@@ -88,6 +93,7 @@ const SmartCaptcha: React.FC<SmartCaptchaProps> = ({
                   // ⭐ Стабильный callback: только при валидном токене
                   callback: (token: string) => {
                     if (!cancelled && token) {
+                      setHasToken(true);
                       onTokenChange(token);
                     }
                   },
@@ -173,7 +179,12 @@ const SmartCaptcha: React.FC<SmartCaptchaProps> = ({
           </Typography>
         </Box>
       )}
-      <Box ref={hostRef} sx={{ minHeight: 100 }} />
+      <Box ref={hostRef} sx={{ width: '100%', minHeight: 102, overflow: 'visible' }} />
+      {!loading && !hasToken && (
+        <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}>
+          Поставьте галочку «Я не робот» — без неё код не отправится.
+        </Typography>
+      )}
     </Box>
   );
 };
