@@ -16,7 +16,7 @@ import { useBackNavigation } from '../hooks/useBackNavigation';
 import { useMobileHeader } from '../contexts/MobileHeaderContext';
 import { formatFileSize } from '../utils/photoCompress';
 
-type VariantKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
+type VariantKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j';
 type OpenKind = 'camera' | 'gallery' | 'fail';
 
 interface VariantInfo {
@@ -57,6 +57,30 @@ const VARIANTS: VariantInfo[] = [
     key: 'f', code: 'F',
     title: 'скрытый инпут вне модалки (кандидат)',
     hint: 'Будущий основной путь: инпут прямо на странице (не в портале), opacity/position, синхронный click().',
+  },
+  // ⭐ №433: раунд 2 — обход бага Chromium (Android 14+): при accept только из image/video
+  // file-input уходит в системный Photo Picker, где нет пункта «Камера». Добавление
+  // НЕ-картиночного MIME возвращает generic chooser (список приложений + «Камера»).
+  // Источники: bug 40937303, Odoo PR #285643, addpipe 15.07.2025.
+  {
+    key: 'g', code: 'G',
+    title: 'accept="image/*,dummy/allowAndroidCamera"',
+    hint: 'Обход Photo Picker: ждём список приложений с пунктом «Камера» (и «Галерея»). Проверить, что откроется по «Камера».',
+  },
+  {
+    key: 'h', code: 'H',
+    title: 'то же + capture="environment"',
+    hint: 'Тот же обход с подсказкой capture: смотрим, не открывает ли камеру сразу.',
+  },
+  {
+    key: 'i', code: 'I',
+    title: 'accept="image/jpeg,image/png"',
+    hint: 'Второй способ выйти из Photo Picker: несколько конкретных типов → Chromium может отдать generic chooser.',
+  },
+  {
+    key: 'j', code: 'J',
+    title: 'accept="video/*" + capture="environment" (контроль)',
+    hint: 'Контроль: для видео Chromium отключает Photo Picker отдельной фичей. Если тут камера, значит дело в типе файла.',
   },
 ];
 
@@ -351,7 +375,9 @@ const CameraTest: React.FC = () => {
       <Alert severity="info" sx={{ mb: 2 }}>
         Проверка того, какой вариант «сделать фото» открывает системную камеру на телефоне.
         Ничего не загружается на сервер: приложение только показывает имя, тип, размер и время
-        выбранного файла. По очереди нажмите A–F и отметьте, что открылось.
+        выбранного файла. По очереди нажмите A–J и отметьте, что открылось. Варианты G–J — попытка
+        обойти баг Chromium на Android 14+: там выбор фото уходит в системный «Photo Picker», где нет
+        пункта «Камера».
       </Alert>
 
       <Paper elevation={0} sx={{ p: 2, mb: 2, border: '1px solid #e3edf8', borderRadius: 2, bgcolor: '#fff' }}>
@@ -406,6 +432,30 @@ const CameraTest: React.FC = () => {
             onChange={takeFiles('f')}
             style={hiddenInputStyle}
           />
+        </VariantCard>
+
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#04164b', pt: 1 }}>
+          Раунд 2 — обход бага Android 14+ (Photo Picker без «Камеры»)
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          Если в G/H/I появится список приложений с пунктом «Камера» — значит системную камеру всё-таки
+          можно открыть. Прогоните эти варианты и в браузере, и в установленном приложении.
+        </Typography>
+
+        <VariantCard info={VARIANTS[6]} files={results.g} mark={marks.g} onMark={markVariant('g')}>
+          {renderInput('g', 'image/*,dummy/allowAndroidCamera', undefined)}
+        </VariantCard>
+
+        <VariantCard info={VARIANTS[7]} files={results.h} mark={marks.h} onMark={markVariant('h')}>
+          {renderInput('h', 'image/*,dummy/allowAndroidCamera', 'environment')}
+        </VariantCard>
+
+        <VariantCard info={VARIANTS[8]} files={results.i} mark={marks.i} onMark={markVariant('i')}>
+          {renderInput('i', 'image/jpeg,image/png', undefined)}
+        </VariantCard>
+
+        <VariantCard info={VARIANTS[9]} files={results.j} mark={marks.j} onMark={markVariant('j')}>
+          {renderInput('j', 'video/*', 'environment')}
         </VariantCard>
       </Stack>
 
