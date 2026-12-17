@@ -3,7 +3,7 @@
 // Фото сжимаются на клиенте (photoCompress) — на сервер уходят ~300–400 КБ.
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, IconButton, LinearProgress, Stack, TextField, Typography,
   useMediaQuery, useTheme,
 } from '@mui/material';
@@ -11,12 +11,65 @@ import AddAPhotoIcon from '@mui/icons-material/AddAPhoto';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CloseIcon from '@mui/icons-material/Close';
+import FlashOnIcon from '@mui/icons-material/FlashOn';
+import FlashOffIcon from '@mui/icons-material/FlashOff';
 import { preparePhoto, formatFileSize } from '../utils/photoCompress';
 import type { PreparedPhoto } from '../utils/photoCompress';
 import { uploadMaterialPhoto } from '../services/photoService';
 import { getApiErrorMessage } from '../utils/errors';
 
 const MAX_PHOTOS_PER_UPLOAD = 10;
+// ⭐ №434: свой зум щипком (страница при этом не зумится — затвор остаётся на месте).
+const MAX_ZOOM = 4;
+
+const clampZoom = (value: number): number => Math.min(MAX_ZOOM, Math.max(1, value));
+
+const touchDistance = (touches: React.TouchList): number => {
+  const a = touches[0];
+  const b = touches[1];
+  if (!a || !b) return 0;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+};
+
+/** Кадр из видеопотока с кропом под текущий зум (запасной путь, если ImageCapture не сработал). */
+const grabVideoFrame = (video: HTMLVideoElement, zoom: number): Promise<Blob | null> => {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return Promise.resolve(null);
+  const sw = Math.round(vw / zoom);
+  const sh = Math.round(vh / zoom);
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+  ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+};
+
+/** Полноразмерный снимок ImageCapture обрезаем по центру под зум, чтобы «видел = получил». */
+const cropBlobCenter = async (blob: Blob, zoom: number): Promise<Blob> => {
+  if (zoom <= 1.01) return blob;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const sw = Math.round(bitmap.width / zoom);
+    const sh = Math.round(bitmap.height / zoom);
+    const canvas = document.createElement('canvas');
+    canvas.width = sw;
+    canvas.height = sh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close();
+      return blob;
+    }
+    ctx.drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, sw, sh);
+    bitmap.close();
+    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+    return out ?? blob;
+  } catch {
+    return blob;
+  }
+};
 
 interface QueueItem {
   key: string;
@@ -59,6 +112,18 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const [cameraError, setCameraError] = useState('');
   // ⭐ №432: короткая «вспышка» при съёмке — по ощущениям ближе к настоящей камере.
   const [flash, setFlash] = useState(false);
+  // ⭐ №434: фонарик (LED), зум щипком и защита от двойного срабатывания затвора.
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [capturing, setCapturing] = useState(false);
+  const zoomRef = useRef(1);
+  const pinchRef = useRef<{ startDistance: number; startZoom: number } | null>(null);
+  const shootingRef = useRef(false);
+  // ⭐ №434: защита от повторного getUserMedia и от «позднего» потока, если окно закрыли,
+  // пока висел запрос разрешения (иначе камера остаётся включённой).
+  const openingRef = useRef(false);
+  const sessionRef = useRef(0);
   // objectURL превью нужно освобождать — храним актуальный список для cleanup
   const urlsRef = useRef<string[]>([]);
 
@@ -95,41 +160,71 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   // Раньше он дёргался из useEffect — это уже «после» жеста, и Safari / часть
   // Android-браузеров такой запрос молча отклоняли: окно открывалось, камера — нет.
   const openCamera = async () => {
+    if (openingRef.current) return; // ⭐ №434: двойной тап не открывает вторую камеру
+    openingRef.current = true;
+    const session = sessionRef.current + 1;
+    sessionRef.current = session;
     setCameraError('');
     if (!navigator.mediaDevices?.getUserMedia) {
+      openingRef.current = false;
       cameraRef.current?.click();
       return;
     }
     if (!window.isSecureContext) {
       setCameraOpen(true);
       setCameraError('Камера доступна только на https-адресе. Откройте сайт по https://frame-app.ru');
+      openingRef.current = false;
       return;
     }
     setCameraOpen(true);
     setCameraStarting(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
+        // ideal, а не exact: часть устройств иначе даёт OverconstrainedError.
+        // Разрешение побольше — лучше кадр, если ImageCapture недоступен.
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
         audio: false,
       });
+      // Окно закрыли/переоткрыли, пока висел запрос разрешения — поток не нужен.
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
+      // ⭐ №434: есть ли у этой камеры LED-фонарик (torch)
+      const track = stream.getVideoTracks()[0];
+      const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+      setTorchSupported(Boolean(caps?.torch));
+      setTorchOn(false);
       attachStream();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setCameraError(
-        /NotAllowed|denied|Permission/i.test(msg)
-          ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.'
-          : `Не удалось открыть камеру: ${msg}`,
-      );
+      if (session === sessionRef.current) {
+        setCameraError(
+          /NotAllowed|denied|Permission/i.test(msg)
+            ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.'
+            : `Не удалось открыть камеру: ${msg}`,
+        );
+      }
     } finally {
-      setCameraStarting(false);
+      if (session === sessionRef.current) setCameraStarting(false);
+      openingRef.current = false;
     }
   };
 
   const closeCamera = () => {
+    sessionRef.current += 1; // «поздний» поток после этого считается неактуальным
     stopCamera();
     setCameraOpen(false);
     setCameraStarting(false);
+    setTorchOn(false);
+    setZoom(1);
+    zoomRef.current = 1;
+    pinchRef.current = null;
   };
 
   // ⭐ №429: поток уже получен в openCamera (внутри клика). Здесь только гасим его,
@@ -139,27 +234,76 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   }, [cameraOpen]);
 
   const takeShot = async () => {
+    if (shootingRef.current) return; // ⭐ №434: двойной тап по затвору — один снимок
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-    if (!blob) {
-      setCameraError('Не удалось сохранить снимок');
-      return;
+    shootingRef.current = true;
+    setCapturing(true);
+    try {
+      // ⭐ №434: полноразмерный снимок (ImageCapture) вместо кадра из видео — как у камеры.
+      const track = streamRef.current?.getVideoTracks()[0];
+      let blob: Blob | null = null;
+      if (track && typeof ImageCapture !== 'undefined') {
+        try {
+          blob = await new ImageCapture(track).takePhoto();
+        } catch {
+          blob = null; // часть устройств/браузеров не умеет takePhoto
+        }
+      }
+      blob = blob
+        ? await cropBlobCenter(blob, zoomRef.current)
+        : await grabVideoFrame(video, zoomRef.current);
+      if (!blob) {
+        closeCamera();
+        setError('Не удалось сохранить снимок — попробуйте ещё раз.');
+        return;
+      }
+      const file = new File([blob], `photo-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' });
+      // ⭐ №432: вспышка + короткая вибрация, затем возвращаемся к очереди фото.
+      setFlash(true);
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(30);
+      await new Promise((resolve) => setTimeout(resolve, 130));
+      setFlash(false);
+      closeCamera();
+      void addFiles([file]);
+    } finally {
+      shootingRef.current = false;
+      setCapturing(false);
     }
-    const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
-    // ⭐ №432: вспышка + короткая вибрация, затем возвращаемся к очереди фото.
-    setFlash(true);
-    if (typeof navigator.vibrate === 'function') navigator.vibrate(30);
-    await new Promise((resolve) => setTimeout(resolve, 130));
-    setFlash(false);
-    closeCamera();
-    void addFiles([file]);
+  };
+
+  // ⭐ №434: фонарик — только если камера отдала capabilities.torch.
+  const toggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next } as unknown as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  };
+
+  // ⭐ №434: зум щипком по превью (страница не зумится — затвор остаётся на месте).
+  const onZoomTouchStart = (event: React.TouchEvent) => {
+    if (event.touches.length === 2) {
+      pinchRef.current = { startDistance: touchDistance(event.touches), startZoom: zoomRef.current };
+    }
+  };
+
+  const onZoomTouchMove = (event: React.TouchEvent) => {
+    const pinch = pinchRef.current;
+    if (!pinch || event.touches.length !== 2 || pinch.startDistance === 0) return;
+    const next = clampZoom(pinch.startZoom * (touchDistance(event.touches) / pinch.startDistance));
+    zoomRef.current = next;
+    setZoom(next);
+  };
+
+  const onZoomTouchEnd = () => {
+    pinchRef.current = null;
   };
 
   const addFiles = async (files: FileList | File[] | null) => {
@@ -401,7 +545,22 @@ const PhotoCaptureDialog: React.FC<Props> = ({
       fullScreen
       slotProps={{ paper: { sx: { bgcolor: '#000', backgroundImage: 'none' } } }}
     >
-      <Box sx={{ position: 'relative', width: '100%', height: '100%', bgcolor: '#000', overflow: 'hidden' }}>
+      <Box
+        onTouchStart={onZoomTouchStart}
+        onTouchMove={onZoomTouchMove}
+        onTouchEnd={onZoomTouchEnd}
+        onTouchCancel={onZoomTouchEnd}
+        sx={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          bgcolor: '#000',
+          overflow: 'hidden',
+          // ⭐ №434: страница не зумится щипком — зумим превью сами, затвор остаётся на месте
+          touchAction: 'none',
+          overscrollBehavior: 'none',
+        }}
+      >
         {cameraError ? (
           <Stack
             spacing={2}
@@ -447,6 +606,10 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                 objectFit: 'cover',
                 background: '#000',
                 display: 'block',
+                // ⭐ №434: наш цифровой зум (щипок) — превью масштабируется, затвор не двигается
+                transform: `scale(${zoom})`,
+                transformOrigin: 'center center',
+                willChange: 'transform',
               }}
             />
 
@@ -478,6 +641,44 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                 pointerEvents: 'none',
               }}
             />
+
+            {/* ⭐ №434: фонарик — только если камера отдаёт capabilities.torch */}
+            {torchSupported && (
+              <IconButton
+                onClick={() => void toggleTorch()}
+                aria-label={torchOn ? 'Выключить фонарик' : 'Включить фонарик'}
+                sx={{
+                  position: 'absolute',
+                  top: 'calc(8px + env(safe-area-inset-top))',
+                  left: 8,
+                  color: torchOn ? '#04164b' : '#fff',
+                  bgcolor: torchOn ? '#ffd54f' : 'rgba(0,0,0,0.35)',
+                  '&:hover': { bgcolor: torchOn ? '#ffca28' : 'rgba(0,0,0,0.55)' },
+                }}
+              >
+                {torchOn ? <FlashOnIcon /> : <FlashOffIcon />}
+              </IconButton>
+            )}
+
+            {/* ⭐ №434: индикатор зума — тап сбрасывает на ×1 */}
+            {zoom > 1.05 && (
+              <Chip
+                label={`×${zoom.toFixed(1)}`}
+                size="small"
+                onClick={() => {
+                  zoomRef.current = 1;
+                  setZoom(1);
+                }}
+                sx={{
+                  position: 'absolute',
+                  top: 'calc(8px + env(safe-area-inset-top))',
+                  left: torchSupported ? 64 : 8,
+                  height: 32,
+                  color: '#fff',
+                  bgcolor: 'rgba(0,0,0,0.45)',
+                }}
+              />
+            )}
 
             {/* Закрыть — сверху справа, с отступом под «челку» */}
             <IconButton
@@ -513,13 +714,13 @@ const PhotoCaptureDialog: React.FC<Props> = ({
               }}
             >
               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>
-                Наведите на объект и нажмите затвор
+                Наведите на объект • щипок — зум
               </Typography>
               <Box
                 component="button"
                 type="button"
                 onClick={() => void takeShot()}
-                disabled={cameraStarting}
+                disabled={cameraStarting || capturing}
                 aria-label="Снять"
                 sx={{
                   width: 76,
