@@ -41,6 +41,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
 }) => {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+  // ⭐ №427: «Сфотографировать» — только на тач-устройствах. С ноутбука фото не снимают,
+  // а лишняя кнопка путает (владелец попросил убрать её в веб-версии).
+  const hasCamera = useMediaQuery('(pointer: coarse)');
   const [items, setItems] = useState<QueueItem[]>([]);
   const [error, setError] = useState('');
   const [preparing, setPreparing] = useState(false);
@@ -163,42 +166,49 @@ const PhotoCaptureDialog: React.FC<Props> = ({
       </DialogTitle>
       <DialogContent dividers>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 2 }}>
+          {hasCamera && (
+            <Button
+              variant="contained"
+              startIcon={<AddAPhotoIcon />}
+              disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
+              onClick={() => cameraRef.current?.click()}
+              sx={{ flex: 1, textTransform: 'none' }}
+            >
+              Сфотографировать
+            </Button>
+          )}
           <Button
-            variant="contained"
-            startIcon={<AddAPhotoIcon />}
-            disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
-            onClick={() => cameraRef.current?.click()}
-            sx={{ flex: 1, textTransform: 'none' }}
-          >
-            Сделать фото
-          </Button>
-          <Button
-            variant="outlined"
+            variant={hasCamera ? 'outlined' : 'contained'}
             startIcon={<PhotoLibraryIcon />}
             disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
             onClick={() => galleryRef.current?.click()}
             sx={{ flex: 1, textTransform: 'none' }}
           >
-            Из галереи
+            {hasCamera ? 'Из галереи' : 'Выбрать фото'}
           </Button>
         </Stack>
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => {
-            void addFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
+        {/* ⭐ №427: инпуты БЕЗ атрибута hidden. На iOS и в части Android-оболочек
+            display:none у file-input ломает открытие камеры/выбора — прячем визуально,
+            оставляя элемент в потоке. */}
+        {hasCamera && (
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+            onChange={(e) => {
+              void addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        )}
         <input
           ref={galleryRef}
           type="file"
           accept="image/*"
           multiple
-          hidden
+          style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
           onChange={(e) => {
             void addFiles(e.target.files);
             e.target.value = '';
