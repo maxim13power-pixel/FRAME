@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Paper, Typography, Button } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
+import { SUPPORT_EMAIL } from '../utils/contacts'; // ⭐ №423: единый адрес поддержки
 
 // ⭐ ШАБЛОН политики обработки персональных данных (152-ФЗ).
 // TODO: перед релизом вписать реквизиты оператора и email для запросов субъектов ПДн.
@@ -23,7 +24,7 @@ const OPERATOR_DETAILS = `Оператор персональных данных
 КПП: 631701001
 ОГРН: 1056311034680
 Адрес: 443001, Самарская Область, г.о. Самара, г. Самара, ул. Братьев Коростелевых, д. 268, кв. 78
-Email: info@frame-app.ru`;
+Email: ${SUPPORT_EMAIL}`;
 
 const Privacy: React.FC = () => {
   const navigate = useNavigate();
