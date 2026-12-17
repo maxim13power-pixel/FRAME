@@ -55,10 +55,10 @@ export function installPointerFocusGuard(): () => void {
     if (isEditable(target) || !isButtonLike(target)) return;
     const sincePointer = Date.now() - lastPointerAt;
     if (sincePointer > POINTER_FOCUS_WINDOW_MS) return; // фокус не от тапа (Tab, скрипт)
-    // Если фокус пришёл прямо во время тапа — ждём, чтобы не отменить клик;
-    // если это программный возврат фокуса (диалог закрылся) — гасим сразу.
-    const delay = sincePointer < 120 ? 200 : 0;
-    window.setTimeout(() => blurIfButton(target), delay);
+    // ⭐ №438: фокус ставится в момент касания, а клик приходит уже на отпускании.
+    // Снимаем фокус на следующем кадре: браузер не успевает нарисовать рамку,
+    // при этом клик и обработчики не страдают (blur не отменяет click).
+    requestAnimationFrame(() => blurIfButton(target));
   };
 
   document.addEventListener('pointerdown', onPointerDown, true);
