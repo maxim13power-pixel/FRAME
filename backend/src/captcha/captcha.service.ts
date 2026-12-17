@@ -33,8 +33,11 @@ export class CaptchaService {
   private readonly VALIDATE_URL =
     'https://smartcaptcha.cloud.yandex.ru/validate';
 
-  // ⭐ Timeout в миллисекундах
-  private readonly TIMEOUT_MS = 5000;
+  // ⭐ Timeout в миллисекундах (холодный TLS до Яндекса с Amvera бывает медленным)
+  private readonly TIMEOUT_MS = 8000;
+
+  /** ⭐ №420: детали сетевого сбоя (HTTP-статус/тело ответа/код ошибки) — для 400 и логов. */
+  private lastTransportError: string | null = null;
 
   /**
    * ⭐ №418: что делать, если Яндекс недоступен/ответил ошибкой сети.
@@ -112,8 +115,25 @@ export class CaptchaService {
             // ⭐ catchError теперь возвращает Observable<CaptchaValidationResult>
             // of(null) имеет правильный тип, TypeScript доволен
             catchError((err: Error): Observable<CaptchaValidationResult> => {
+              // ⭐ №420: сохраняем ПРИЧИНУ. Без этого «капча не проходит» не отличить
+              // от «Amvera не видит Яндекс», «HTTP 400 из-за пустого IP» и «неверный ключ».
+              const e = err as unknown as {
+                code?: string;
+                response?: { status?: number; data?: unknown };
+              };
+              const status = e.response?.status;
+              const body = e.response?.data;
+              const bodyText =
+                typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
+              this.lastTransportError = (
+                status
+                  ? `HTTP ${status} ${bodyText}`
+                  : `${e.code ?? ''} ${err.message}`.trim()
+              )
+                .replace(/\s+/g, ' ')
+                .slice(0, 300);
               this.logger.error(
-                `Ошибка запроса к Yandex SmartCaptcha: ${err.message}`,
+                `Ошибка запроса к Yandex SmartCaptcha: ${this.lastTransportError}`,
                 err.stack,
               );
               return of(null);
@@ -127,7 +147,9 @@ export class CaptchaService {
       if (response === null) {
         // ⭐ №418: Яндекс недоступен. В проде НЕ пропускаем (fail-closed),
         // иначе капча превращается в фикцию при любом сетевом сбое.
-        this.lastFailure = 'yandex unavailable';
+        this.lastFailure = this.lastTransportError
+          ? `transport: ${this.lastTransportError}`
+          : 'yandex unavailable';
         if (this.failOpen) {
           this.logger.warn(
             'Fail-open: Яндекс SmartCaptcha недоступен, пропускаем пользователя',
@@ -186,6 +208,9 @@ export class CaptchaService {
     const raw = (this.lastFailure ?? '').trim();
     if (!raw) return '';
     const low = raw.toLowerCase();
+    if (low.startsWith('transport:')) {
+      return `не удалось спросить Яндекс — ${raw.slice('transport:'.length).trim()}`;
+    }
     if (low.includes('hostname') || low.includes('host')) {
       return 'домен не разрешён в настройках SmartCaptcha';
     }

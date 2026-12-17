@@ -123,5 +123,34 @@ describe('CaptchaService (⭐ №418)', () => {
       expect(service.lastFailure).toBeNull();
       expect(service.failureHint()).toBe('');
     });
+
+    // ⭐ №420: «капча не проходит» часто = Amvera не дотянулась до Яндекса
+    it('сетевой сбой: причина видна в подсказке', async () => {
+      process.env.NODE_ENV = 'production';
+      const service = make({ key: 'secret', error: true });
+      await expect(service.validate('token', '1.2.3.4')).resolves.toBe(false);
+      expect(service.failureHint()).toContain('не удалось спросить Яндекс');
+      expect(service.failureHint()).toContain('network down');
+    });
+
+    it('HTTP-ошибка провайдера: статус и тело попадают в подсказку', async () => {
+      const http = {
+        get: jest.fn(() =>
+          throwError(() => {
+            const err = new Error('Request failed with status code 400') as Error & {
+              response?: { status?: number; data?: unknown };
+            };
+            err.response = { status: 400, data: { message: 'Bad ip' } };
+            return err;
+          }),
+        ),
+      };
+      const config = { get: jest.fn(() => 'secret') };
+      const service = new CaptchaService(http as never, config as never);
+      process.env.NODE_ENV = 'production';
+      await expect(service.validate('token', '')).resolves.toBe(false);
+      expect(service.failureHint()).toContain('HTTP 400');
+      expect(service.failureHint()).toContain('Bad ip');
+    });
   });
 });
