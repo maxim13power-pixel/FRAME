@@ -150,8 +150,9 @@
    машины против стенда). Перед `NODE_ENV=production` на стенде нужно добавить домен
    `frame-frontend-maxim13.msk1.amvera.tech` в разрешённые домены SmartCaptcha, иначе капча
    не пройдёт (проверка привязана к домену).
-7. **Вернуть `VITE_API_BASE_URL=https://api.frame-app.ru`** в `frontend/.env.production` перед
-   прод-деплоем фронта: на стенде там временно адрес тестового бэкенда.
+7. ~~**Вернуть `VITE_API_BASE_URL=https://api.frame-app.ru`** в `frontend/.env.production`~~ —
+   **сделано 17.12.2026**: домены привязаны (`frame-app.ru` → фронт, `api.frame-app.ru` → бэк),
+   фронт собран и задеплоен с прод-адресом API.
 8. **Auth-харденинг из ветки `fix/audit-findings`** (cookie вместо Bearer) — не мержить как есть:
    нужен dual-mode (cookie + Bearer), вынос несвязанных правок (exports/overrides/lockfile),
    rebase на текущий main и полный прогон проверок. Оформлять отдельной задачей после S3.
