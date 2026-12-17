@@ -144,6 +144,8 @@ describe('UsersService.deleteMe (№364)', () => {
       estimateTemplate: { deleteMany: jest.fn() },
       rental: { deleteMany: jest.fn() },
       objectAccess: { deleteMany: jest.fn() },
+      // ⭐ №422: при удалении аккаунта отвязываем внешние входы
+      oAuthAccount: { deleteMany: jest.fn() },
       report: { updateMany: jest.fn() },
       warehouseTransaction: { updateMany: jest.fn() },
       brigadeShift: { updateMany: jest.fn() },
@@ -191,6 +193,8 @@ describe('UsersService.deleteMe (№364)', () => {
     await service.deleteMe(5);
 
     expect(tx.user.update).toHaveBeenCalled();
+    // ⭐ №422: внешние входы (Яндекс) отвязываются при удалении аккаунта
+    expect(tx.oAuthAccount.deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
   });
 
   it('личный демо-объект удаляется вместе с аккаунтом', async () => {

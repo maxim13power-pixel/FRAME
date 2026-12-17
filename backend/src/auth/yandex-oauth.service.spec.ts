@@ -9,7 +9,7 @@ import { YandexOAuthService } from './yandex-oauth.service';
 
 describe('YandexOAuthService (⭐ №419)', () => {
   const prisma = {
-    oAuthAccount: { findUnique: jest.fn(), create: jest.fn() },
+    oAuthAccount: { findUnique: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
     user: { findUnique: jest.fn() },
   };
   const auth = { login: jest.fn(), loginOrCreateExternal: jest.fn() };
@@ -203,6 +203,30 @@ describe('YandexOAuthService (⭐ №419)', () => {
       expect(prisma.oAuthAccount.create).toHaveBeenCalledWith({
         data: { provider: 'yandex', providerUserId: '42', userId: 7 },
       });
+    });
+
+    // ⭐ №422: удалённый аккаунт — старая связка снимается, вход как новый
+    it('удалённый аккаунт (email=null) не пускает под «Удалённым пользователем»', async () => {
+      prisma.oAuthAccount.findUnique.mockResolvedValue({ userId: 3 });
+      prisma.user.findUnique
+        .mockResolvedValueOnce({
+          id: 3,
+          email: null,
+          fullName: 'Удалённый пользователь',
+        })
+        .mockResolvedValueOnce(null);
+      auth.loginOrCreateExternal.mockResolvedValue(session);
+
+      await service.loginWithProfile(profile);
+
+      expect(prisma.oAuthAccount.deleteMany).toHaveBeenCalledWith({
+        where: { provider: 'yandex', providerUserId: '42' },
+      });
+      expect(auth.login).not.toHaveBeenCalled();
+      expect(auth.loginOrCreateExternal).toHaveBeenCalledWith(
+        { email: profile.email, fullName: 'Иван' },
+        false,
+      );
     });
 
     it('гонка двух callback-ов (P2002) не ломает вход', async () => {

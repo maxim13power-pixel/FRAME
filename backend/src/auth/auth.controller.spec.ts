@@ -27,6 +27,7 @@ describe('AuthController (⭐ №413)', () => {
     logoutAll: jest.Mock;
     register: jest.Mock;
     changePassword: jest.Mock;
+    verifyEmail: jest.Mock; // ⭐ №422
   };
   let yandex: { createState: jest.Mock; authorizeUrl: jest.Mock; verifyState: jest.Mock };
   let controller: AuthController;
@@ -46,6 +47,11 @@ describe('AuthController (⭐ №413)', () => {
         access_token: 'jwt-2',
         user: { id: 7 },
         message: 'Пароль изменён',
+      }),
+      // ⭐ №422: подтверждение кода регистрации тоже выдаёт сессию
+      verifyEmail: jest.fn().mockResolvedValue({
+        access_token: 'jwt-3',
+        user: { id: 8, name: 'Новый' },
       }),
     };
     yandex = {
@@ -138,6 +144,25 @@ describe('AuthController (⭐ №413)', () => {
       expect.anything(),
       '9.9.9.9',
     );
+  });
+
+  // ⭐ №422: вход после кода регистрации должен давать cookie, иначе первый же
+  // запрос к API отвечает 401 и человека выбрасывает назад на форму.
+  it('подтверждение кода ставит HttpOnly cookie сессии', async () => {
+    const result = await controller.verifyEmail(
+      { email: 'a@b.c', code: '123456' } as never,
+      response as never,
+    );
+
+    expect(response.cookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      'jwt-3',
+      expect.objectContaining({ httpOnly: true }),
+    );
+    expect(result).toMatchObject({
+      access_token: 'jwt-3',
+      sessionExpiresAt: expect.any(String),
+    });
   });
 });
 

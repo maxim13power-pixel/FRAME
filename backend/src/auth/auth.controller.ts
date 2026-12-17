@@ -183,8 +183,14 @@ export class AuthController {
   async verifyEmail(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: VerifyEmailDto,
+    @Res({ passthrough: true }) response: ExpressResponse,
   ) {
-    return this.authService.verifyEmail(dto);
+    const result = await this.authService.verifyEmail(dto);
+    // ⭐ №422: регистрация по коду должна сразу выдавать cookie-сессию. Раньше токен
+    // был только в теле ответа: фронт «входил» в памяти, а первый же запрос к API
+    // получал 401 → soft logout и человека отбрасывало назад на форму.
+    const sessionExpiresAt = setSessionCookie(response, result.access_token);
+    return { ...result, sessionExpiresAt };
   }
 
   // ⭐ P0-4: Запрос ссылки на восстановление пароля

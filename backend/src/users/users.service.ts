@@ -321,6 +321,11 @@ export class UsersService {
       // 3. Он больше не участник объектов (каскадом ушли бы при удалении user)
       await tx.objectAccess.deleteMany({ where: { userId } });
 
+      // ⭐ №422: внешние входы (Яндекс, позже VK) отвязываем. Запись user остаётся
+      // обезличенной, но если оставить связку, следующий вход через Яндекс находил
+      // «Удалённого пользователя» и пускал внутрь под его именем.
+      await tx.oAuthAccount.deleteMany({ where: { userId } });
+
       // 4. Авторство обезличиваем, данные остаются
       await tx.report.updateMany({
         where: { createdBy: userId },

@@ -223,8 +223,17 @@ export class YandexOAuthService {
       const user = await this.prisma.user.findUnique({
         where: { id: link.userId },
       });
-      if (!user) throw new UnauthorizedException('Аккаунт не найден');
-      return this.auth.login(user, rememberMe);
+      // ⭐ №422: аккаунт мог быть удалён — запись обезличена (email = null), а связка
+      // осталась. Такой вход считаем новым аккаунтом, а не «Удалённым пользователем».
+      if (user && user.email) {
+        return this.auth.login(user, rememberMe);
+      }
+      await this.prisma.oAuthAccount.deleteMany({
+        where: {
+          provider: YANDEX_PROVIDER,
+          providerUserId: profile.providerUserId,
+        },
+      });
     }
 
     // Аккаунт с таким email уже есть (регистрировался паролем) — связываем.
