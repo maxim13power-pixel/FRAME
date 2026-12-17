@@ -85,4 +85,43 @@ describe('CaptchaService (⭐ №418)', () => {
       make({ key: 'secret', error: true }).validate('token', '1.2.3.4'),
     ).resolves.toBe(true);
   });
+
+  // ⭐ №420: причина отказа должна доезжать до UI, а не тонуть в логах
+  describe('failureHint (№420)', () => {
+    it('домен не в списке хостов → понятная подсказка', async () => {
+      const service = make({
+        key: 'secret',
+        response: { status: 'failed', message: 'Invalid hostname' },
+      });
+      await service.validate('token', '1.2.3.4');
+      expect(service.failureHint()).toBe(
+        'домен не разрешён в настройках SmartCaptcha',
+      );
+    });
+
+    it('чужой серверный ключ → подсказка про ключ', async () => {
+      const service = make({
+        key: 'secret',
+        response: { status: 'failed', message: 'Invalid input secret' },
+      });
+      await service.validate('token', '1.2.3.4');
+      expect(service.failureHint()).toContain('серверный ключ');
+    });
+
+    it('неизвестный ответ Яндекса отдаётся как есть', async () => {
+      const service = make({
+        key: 'secret',
+        response: { status: 'failed', message: 'Something odd' },
+      });
+      await service.validate('token', '1.2.3.4');
+      expect(service.failureHint()).toBe('ответ Яндекса: Something odd');
+    });
+
+    it('успех сбрасывает причину', async () => {
+      const service = make({ key: 'secret', response: { status: 'ok' } });
+      await service.validate('token', '1.2.3.4');
+      expect(service.lastFailure).toBeNull();
+      expect(service.failureHint()).toBe('');
+    });
+  });
 });

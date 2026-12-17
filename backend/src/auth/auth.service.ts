@@ -83,11 +83,16 @@ export class AuthService {
         : false;
       if (!captchaOk) {
         const after = this.loginThrottle.registerFailure(keys);
+        // ⭐ №420: если Яндекс объяснил отказ (домен/ключ/токен) — показываем причину,
+        // иначе владелец снова будет гадать, почему галочка «не проходит».
+        const hint = input.captchaToken
+          ? this.captchaService.failureHint()
+          : '';
         throw new BadRequestException({
           statusCode: 400,
           error: 'Bad Request',
           message: input.captchaToken
-            ? 'Капча не пройдена. Попробуйте ещё раз'
+            ? `Капча не пройдена. Попробуйте ещё раз${hint ? ` (${hint})` : ''}`
             : 'Подтвердите, что вы не робот, и повторите вход',
           code: 'CAPTCHA_REQUIRED',
           attemptsLeft: after.attemptsLeft,
@@ -253,7 +258,11 @@ export class AuthService {
     if (dto.captchaToken) {
       const isValid = await this.captchaService.validate(dto.captchaToken, ip);
       if (!isValid) {
-        throw new BadRequestException('Капча не пройдена. Попробуйте ещё раз.');
+        // ⭐ №420: причина отказа от Яндекса — в тексте, чтобы не искать логи
+        const hint = this.captchaService.failureHint();
+        throw new BadRequestException(
+          `Капча не пройдена. Попробуйте ещё раз.${hint ? ` (${hint})` : ''}`,
+        );
       }
     }
 

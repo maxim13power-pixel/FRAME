@@ -46,7 +46,10 @@ const makeService = () => {
     priceCatalog: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const jwt = { sign: jest.fn().mockReturnValue('jwt.token') };
-  const captcha = { validate: jest.fn().mockResolvedValue(true) };
+  const captcha = {
+  validate: jest.fn().mockResolvedValue(true),
+  failureHint: jest.fn().mockReturnValue(''), // ⭐ №420
+};
   const email = {
     isConfigured: jest.fn().mockReturnValue(false),
     sendVerificationCode: jest.fn().mockResolvedValue(undefined),

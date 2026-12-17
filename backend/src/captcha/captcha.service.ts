@@ -127,6 +127,7 @@ export class CaptchaService {
       if (response === null) {
         // ⭐ №418: Яндекс недоступен. В проде НЕ пропускаем (fail-closed),
         // иначе капча превращается в фикцию при любом сетевом сбое.
+        this.lastFailure = 'yandex unavailable';
         if (this.failOpen) {
           this.logger.warn(
             'Fail-open: Яндекс SmartCaptcha недоступен, пропускаем пользователя',
@@ -148,11 +149,13 @@ export class CaptchaService {
 
       if (data.status === 'ok') {
         // ⭐ DEBUG level — IP не попадёт в продакшен-логи
+        this.lastFailure = null;
         this.logger.debug('Капча успешно пройдена');
         return true;
       }
 
       // status === 'failed' — капча не пройдена
+      this.lastFailure = String(data.message ?? data.code ?? 'failed');
       this.logger.warn('Капча не пройдена', {
         yandexStatus: data.status,
         yandexMessage: data.message,
@@ -169,5 +172,29 @@ export class CaptchaService {
       );
       return this.failOpen;
     }
+  }
+
+  /** ⭐ №420: причина последнего отказа (message/code от Яндекса). Секретов не содержит. */
+  lastFailure: string | null = null;
+
+  /**
+   * ⭐ №420: подсказка для 400. «Проверка не проходит» чаще всего означает не
+   * «человек не человек», а рассинхрон настроек: домен не в списке хостов капчи
+   * или серверный ключ из другого приложения SmartCaptcha.
+   */
+  failureHint(): string {
+    const raw = (this.lastFailure ?? '').trim();
+    if (!raw) return '';
+    const low = raw.toLowerCase();
+    if (low.includes('hostname') || low.includes('host')) {
+      return 'домен не разрешён в настройках SmartCaptcha';
+    }
+    if (low.includes('secret')) {
+      return 'проверьте серверный ключ SmartCaptcha';
+    }
+    if (low.includes('token')) {
+      return 'токен капчи не принят, обновите страницу';
+    }
+    return `ответ Яндекса: ${raw}`;
   }
 }
