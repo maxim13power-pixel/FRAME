@@ -81,14 +81,47 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     if (videoRef.current) videoRef.current.srcObject = null;
   };
 
-  const openCamera = () => {
+  const attachStream = () => {
+    const v = videoRef.current;
+    const s = streamRef.current;
+    if (!v || !s) return;
+    if (v.srcObject !== s) v.srcObject = s;
+    void v.play().catch(() => undefined);
+  };
+
+  // ⭐ №429: getUserMedia вызываем ПРЯМО в обработчике клика (жест пользователя).
+  // Раньше он дёргался из useEffect — это уже «после» жеста, и Safari / часть
+  // Android-браузеров такой запрос молча отклоняли: окно открывалось, камера — нет.
+  const openCamera = async () => {
     setCameraError('');
-    // Старый браузер без getUserMedia — падаем на системный выбор (камера/галерея)
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraRef.current?.click();
       return;
     }
+    if (!window.isSecureContext) {
+      setCameraOpen(true);
+      setCameraError('Камера доступна только на https-адресе. Откройте сайт по https://frame-app.ru');
+      return;
+    }
     setCameraOpen(true);
+    setCameraStarting(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      attachStream();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setCameraError(
+        /NotAllowed|denied|Permission/i.test(msg)
+          ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.'
+          : `Не удалось открыть камеру: ${msg}`,
+      );
+    } finally {
+      setCameraStarting(false);
+    }
   };
 
   const closeCamera = () => {
@@ -97,41 +130,10 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     setCameraStarting(false);
   };
 
+  // ⭐ №429: поток уже получен в openCamera (внутри клика). Здесь только гасим его,
+  // когда окно съёмки закрывают. Сам <video> вешает поток через колбэк-реф.
   useEffect(() => {
-    if (!cameraOpen) return;
-    let cancelled = false;
-    setCameraStarting(true);
-    (async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
-          audio: false,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
-        }
-      } catch (err) {
-        if (cancelled) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        setCameraError(
-          /NotAllowed|denied|Permission/i.test(msg)
-            ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.'
-            : `Не удалось открыть камеру: ${msg}`,
-        );
-      } finally {
-        if (!cancelled) setCameraStarting(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      stopCamera();
-    };
+    if (!cameraOpen) stopCamera();
   }, [cameraOpen]);
 
   const takeShot = async () => {
@@ -397,7 +399,21 @@ const PhotoCaptureDialog: React.FC<Props> = ({
       </DialogTitle>
       <DialogContent dividers>
         {cameraError ? (
-          <Alert severity="warning">{cameraError}</Alert>
+          <Stack spacing={1.5}>
+            <Alert severity="warning">{cameraError}</Alert>
+            {/* ⭐ №429: не оставляем человека в тупике — можно выбрать фото из галереи */}
+            <Button
+              variant="outlined"
+              startIcon={<PhotoLibraryIcon />}
+              onClick={() => {
+                closeCamera();
+                galleryRef.current?.click();
+              }}
+              sx={{ textTransform: 'none' }}
+            >
+              Выбрать из галереи
+            </Button>
+          </Stack>
         ) : (
           <Box
             sx={{
@@ -411,7 +427,14 @@ const PhotoCaptureDialog: React.FC<Props> = ({
             }}
           >
             <video
-              ref={videoRef}
+              ref={(el) => {
+                // ⭐ №429: поток могли получить ДО монтирования <video> — вешаем здесь
+                videoRef.current = el;
+                if (el && streamRef.current) {
+                  el.srcObject = streamRef.current;
+                  void el.play().catch(() => undefined);
+                }
+              }}
               autoPlay
               muted
               playsInline
