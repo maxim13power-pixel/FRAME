@@ -33,6 +33,10 @@ param(
 # git пишет прогресс и предупреждения в stderr — при 'Stop' PowerShell принимает это за
 # фатальную ошибку и обрывает скрипт, хотя push мог пройти. Проверяем $LASTEXITCODE сами.
 $ErrorActionPreference = 'Continue'
+
+# ⭐ №417: если креды в кеше протухли, git молча ждёт ввод пароля и деплой «зависает».
+# В неинтерактивном запуске лучше упасть с понятной ошибкой, чем висеть.
+if (-not $env:GIT_TERMINAL_PROMPT) { $env:GIT_TERMINAL_PROMPT = '0' }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
