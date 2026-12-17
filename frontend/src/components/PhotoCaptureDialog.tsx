@@ -50,6 +50,13 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const [uploading, setUploading] = useState(false);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  // ⭐ №428: камера внутри приложения. `capture="environment"` многие мобильные браузеры
+  // игнорируют (открывают галерею), поэтому снимаем через getUserMedia прямо в модалке.
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraError, setCameraError] = useState('');
   // objectURL превью нужно освобождать — храним актуальный список для cleanup
   const urlsRef = useRef<string[]>([]);
 
@@ -68,7 +75,85 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     }
   }, [open]);
 
-  const addFiles = async (files: FileList | null) => {
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  };
+
+  const openCamera = () => {
+    setCameraError('');
+    // Старый браузер без getUserMedia — падаем на системный выбор (камера/галерея)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      cameraRef.current?.click();
+      return;
+    }
+    setCameraOpen(true);
+  };
+
+  const closeCamera = () => {
+    stopCamera();
+    setCameraOpen(false);
+    setCameraStarting(false);
+  };
+
+  useEffect(() => {
+    if (!cameraOpen) return;
+    let cancelled = false;
+    setCameraStarting(true);
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setCameraError(
+          /NotAllowed|denied|Permission/i.test(msg)
+            ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера и попробуйте снова.'
+            : `Не удалось открыть камеру: ${msg}`,
+        );
+      } finally {
+        if (!cancelled) setCameraStarting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopCamera();
+    };
+  }, [cameraOpen]);
+
+  const takeShot = async () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob) {
+      setCameraError('Не удалось сохранить снимок');
+      return;
+    }
+    const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    closeCamera();
+    void addFiles([file]);
+  };
+
+  const addFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setError('');
     const free = MAX_PHOTOS_PER_UPLOAD - items.length;
@@ -152,6 +237,7 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const readyCount = items.filter((i) => i.status !== 'error').length;
 
   return (
+    <>
     <Dialog open={open} onClose={uploading ? undefined : onClose} fullScreen={fullScreen} fullWidth maxWidth="sm">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 6 }}>
         Фото: {materialName}
@@ -171,7 +257,7 @@ const PhotoCaptureDialog: React.FC<Props> = ({
               variant="contained"
               startIcon={<AddAPhotoIcon />}
               disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
-              onClick={() => cameraRef.current?.click()}
+              onClick={openCamera}
               sx={{ flex: 1, textTransform: 'none' }}
             >
               Сфотографировать
@@ -296,6 +382,63 @@ const PhotoCaptureDialog: React.FC<Props> = ({
         </Button>
       </DialogActions>
     </Dialog>
+
+    {/* ⭐ №428: съёмка внутри приложения — браузер не должен открывать галерею */}
+    <Dialog open={cameraOpen} onClose={closeCamera} fullScreen={fullScreen} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 6 }}>
+        Съёмка
+        <IconButton
+          onClick={closeCamera}
+          sx={{ position: 'absolute', right: 8, top: 8 }}
+          aria-label="Закрыть камеру"
+        >
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent dividers>
+        {cameraError ? (
+          <Alert severity="warning">{cameraError}</Alert>
+        ) : (
+          <Box
+            sx={{
+              position: 'relative',
+              borderRadius: 2,
+              overflow: 'hidden',
+              bgcolor: '#000',
+              minHeight: 200,
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              style={{ width: '100%', maxHeight: '68vh', objectFit: 'contain', display: 'block' }}
+            />
+            {cameraStarting && (
+              <Box sx={{ position: 'absolute', display: 'flex', alignItems: 'center', gap: 1, color: '#fff' }}>
+                <CircularProgress size={18} sx={{ color: '#fff' }} />
+                <Typography variant="body2">Включаем камеру…</Typography>
+              </Box>
+            )}
+          </Box>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={closeCamera} sx={{ textTransform: 'none' }}>Закрыть</Button>
+        <Button
+          variant="contained"
+          onClick={() => void takeShot()}
+          disabled={cameraStarting || Boolean(cameraError)}
+          sx={{ textTransform: 'none' }}
+        >
+          Снять
+        </Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 };
 
