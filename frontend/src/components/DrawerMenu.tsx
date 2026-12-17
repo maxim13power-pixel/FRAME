@@ -55,7 +55,8 @@ const DrawerMenu: React.FC<DrawerMenuProps> = ({ open, onClose, onNavigate }) =>
       <Box sx={{ width: 250, pt: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
         {/* ⭐ Шапка: логотип + кнопка скрытия (как на десктопе) */}
         <Box sx={{ px: 2, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Logo size="small" />
+          {/* ⭐ №424: тап по логотипу — на Главную (раньше логотип в меню не реагировал) */}
+          <Logo size="small" onClick={() => { onNavigate('/home'); onClose(); }} />
           <IconButton
             onClick={onClose}
             aria-label="Скрыть меню"

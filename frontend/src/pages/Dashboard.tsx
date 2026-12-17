@@ -6,7 +6,6 @@ ListItemIcon, ListItemText, Divider, Tooltip, Avatar,//InputAdornment
 } from '@mui/material';
 //import SearchIcon from '@mui/icons-material/Search';
 import MenuIcon from '@mui/icons-material/Menu';
-import { MAX_URL } from '../utils/contacts'; // ⭐ №423: контакты из одного места
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import HomeWorkIcon from '@mui/icons-material/HomeWork';
 import SellIcon from '@mui/icons-material/Sell';
@@ -76,7 +75,9 @@ const SIDEBAR_HEADER_H = 64;
   };
 
   const handleLogoClick = () => {
-    window.open(MAX_URL, '_blank');
+    // ⭐ №424: логотип ведёт на «Главную» приложения. Раньше открывал канал в MAX —
+    // тап по своему же логотипу не должен уводить в сторонний мессенджер.
+    navigate('/home');
   };
 
 
