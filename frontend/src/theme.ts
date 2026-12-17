@@ -48,6 +48,18 @@ const theme = createTheme({
     borderRadius: 8, // скругление углов
   },
   components: {
+    // ⭐ №436: после тапа на кнопку браузер оставлял на ней свою обводку фокуса
+    // (в Яндекс/Chrome-форке — чёрный прямоугольник, в Firefox — жёлтый). Это UA-outline,
+    // а не наш стиль: фокус остаётся на последней нажатой кнопке, и `:focus-visible`
+    // в правилах ниже не срабатывает, потому что браузер считает фокус от тапа «обычным».
+    // Гасим UA-обводку у ЛЮБОГО фокуса, а для клавиатуры рисуем свою аккуратную синюю рамку.
+    // Поля ввода не страдают: у MUI OutlinedInput фокус — это цвет рамки, а не outline.
+    MuiCssBaseline: {
+      styleOverrides: {
+        '*:focus': { outline: 'none' },
+        '*:focus-visible': { outline: '2px solid #1976d2', outlineOffset: 2 },
+      },
+    },
     MuiButtonBase: {
       styleOverrides: {
         root: {
