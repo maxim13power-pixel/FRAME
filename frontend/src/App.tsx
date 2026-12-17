@@ -40,6 +40,7 @@ const Analytics = lazy(() => import('./pages/Analytics'));
 const Users = lazy(() => import('./pages/Users'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Snapshots = lazy(() => import('./pages/Snapshots')); // ⭐ №194: снимки доступа
+const CameraTest = lazy(() => import('./pages/CameraTest')); // ⭐ №431: диагностика камеры
 
 //  Фолбэк Suspense: пока чанк страницы едет по сети — крутилка по центру
 const PageLoader = () => (
@@ -122,6 +123,8 @@ const AppRoutes = () => {
         <Route path="settings" element={<Settings />} />
         {/* ⭐ №194: личные снимки доступа (только чтение) */}
         <Route path="snapshots" element={<Snapshots />} />
+        {/* ⭐ №431: диагностика «что открывает камеру» — владельцу на телефоне */}
+        <Route path="camera-test" element={<CameraTest />} />
       </Route>
 
       {/*  Публичная страница приглашения (доступна без логина) */}
