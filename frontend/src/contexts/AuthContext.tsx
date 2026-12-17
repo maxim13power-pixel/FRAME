@@ -47,6 +47,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void api.post('/auth/logout').catch(() => undefined);
   }, []);
 
+  // ⭐ №419: сессия может существовать БЕЗ записи в localStorage — после входа через
+  // Яндекс (cookie ставит бэкенд при редиректе) или после очистки storage.
+  // Спрашиваем /auth/me один раз: 200 → восстанавливаем профиль, 401 → гость.
+  useEffect(() => {
+    if (safeParse(USER_KEY)) return;
+    let cancelled = false;
+    api
+      .get('/auth/me')
+      .then(({ data }) => {
+        if (!cancelled && data?.id) login(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ⭐ Шаг 100 (P1-8): SOFT LOGOUT.
   // api.ts на 401 чистит сессию и диспатчит 'auth:logout'; ловим событие здесь и
   // уводим на /login через роутер — без перезагрузки страницы и потери SPA-состояния.

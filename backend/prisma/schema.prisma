@@ -44,6 +44,27 @@ model User {
   subscription           Subscription?
   // ⭐ №405: авторизации PDF-экспорта (идемпотентность по содержимому документа)
   pdfExportAuth          PdfExportAuthorization[] @relation("AccountPdfExports")
+  // ⭐ №419: внешние авторизации (Яндекс ID, позже VK). Ключ — provider + providerUserId,
+  // а не email: смена почты у провайдера не должна ломать вход.
+  oauthAccounts          OAuthAccount[]
+}
+
+// ⭐ №419: связка «внешний провайдер → аккаунт FRAME».
+// Один пользователь может иметь несколько провайдеров; один provider-аккаунт —
+// ровно один пользователь (уникальный индекс).
+model OAuthAccount {
+  id             Int      @id @default(autoincrement())
+  /// Провайдер: 'yandex' (позже 'vk')
+  provider       String   @db.VarChar(32)
+  /// Идентификатор пользователя у провайдера (строка — на будущее)
+  providerUserId String   @db.VarChar(128)
+  userId         Int
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("oauth_accounts")
 }
 
 // ⭐ №405: каждая авторизация экспорта уникальна по (АККАУНТ, период, хеш содержимого).

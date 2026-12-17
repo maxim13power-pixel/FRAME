@@ -7182,5 +7182,49 @@ FRAME — уже не «учебный CRUD»: это содержательны
 
 Итог без смягчения: технически у вас уже есть чем гордиться; бизнес пока существует как правдоподобная гипотеза, а не доказанная модель. Первый разумный запуск — **ограниченный пилот**, а не громкий платный релиз. Главная задача сейчас не написать ещё больше кода, а убрать несоответствие обещаний реальности, безопасно отделить тест от production и получить первые повторные использования и оплаты.
 
+## ⭐ №419 — ВХОД ЧЕРЕЗ ЯНДЕКС ID (17.12.2026)
+
+ЧТО СДЕЛАНО (шаг 2 плана после №418; приложение OAuth зарегистрировано владельцем):
+1. Схема: таблица `oauth_accounts` (`provider`, `providerUserId`, `userId`, уникально
+   `provider + providerUserId`, каскад по пользователю) + миграция `20261217092757_oauth_accounts`.
+   Ключ привязки — не email: смена почты в Яндексе не отбирает доступ. Таблица рассчитана
+   на несколько провайдеров (VK — третьим, после входа по коду).
+2. `backend/src/auth/yandex-oauth.service.ts`:
+   - `createState()` / `verifyState()` — stateless CSRF-защита `exp.hmac` (10 минут, HMAC-SHA256
+     поверх `JWT_SECRET` или отдельного `OAUTH_STATE_SECRET`, сравнение `timingSafeEqual`);
+   - `authorizeUrl()` — `response_type=code` + `client_id` + `redirect_uri` + `state`;
+   - `exchangeCode()` — POST `oauth.yandex.ru/token` (form-urlencoded), `client_secret` **только**
+     на сервере; при ошибке провайдера — понятное сообщение, а не «500»;
+   - `fetchProfile()` — `login.yandex.ru/info`, нормализация `id / default_email / real_name`,
+     fallback `emails[0]` и `login`; если Яндекса не отдал email — 400 с просьбой разрешить доступ;
+   - `loginWithProfile()` — связка `provider+id` → существующий пользователь; иначе совпадение
+     по email → привязка; иначе создание аккаунта. Гонка двух callback-ов (P2002) не ломает вход.
+3. `AuthService.loginOrCreateExternal()` — создаёт пользователя со случайным паролем (войти по нему
+   нельзя; задать свой — через «Забыли пароль?»), делает демо-объект (ошибка онбординга не блокирует
+   вход) и выдаёт обычную сессию. `getSessionUser()` — профиль для `/auth/me`.
+4. Ручки: `GET /auth/oauth/yandex/start` (302 на Яндекс), `GET /auth/oauth/yandex/callback`
+   (проверка state → обмен кода → профиль → HttpOnly-cookie → `FRONTEND_URL/?oauth=ok`; любые сбои →
+   `/login?oauth=error`), `GET /auth/me` под `JwtAuthGuard`.
+5. Фронт: кнопки «Войти с Яндексом» (Login) и «Продолжить с Яндексом» (Register) ведут на
+   `${API_URL}/auth/oauth/yandex/start`; баннер ошибки при `?oauth=error`; `AuthContext` при старте
+   без записи в localStorage спрашивает `/auth/me` и восстанавливает сессию (это же чинит F5 после
+   OAuth-редиректа); в `api.ts` `/auth/me` добавлен в публичные пути — 401 значит «гость»,
+   а не «истекла сессия», поэтому гостя на лендинге не выбрасывает на /login.
+6. `.env.example`: `YANDEX_OAUTH_CLIENT_ID`, `YANDEX_OAUTH_CLIENT_SECRET`,
+   `YANDEX_OAUTH_REDIRECT_URI` (+ необязательный `OAUTH_STATE_SECRET`) и предупреждение, что без них
+   кнопка отвечает 503, а парольный вход работает.
+
+ПРОВЕРКИ: `tsc --noEmit` 0; Jest **59 сьютов / 624 теста** (новый `yandex-oauth.service.spec.ts` —
+16 тестов: state/подпись/срок, состав authorize-URL, обмен кода с `client_secret` в теле,
+нормализация профиля, три ветки привязки, гонка P2002); фронт `tsc` 0; живой локальный прогон:
+`/auth/oauth/yandex/start` → 302 на `oauth.yandex.ru` с боевыми `client_id` и `redirect_uri`,
+`/auth/oauth/yandex/callback?code=fake&state=1.bad` → 302 `/login?oauth=error`,
+`/auth/me` без cookie → 401.
+
+ОСТАЛОСЬ: те же три переменные в панели Amvera (файл `.env` в репозиторий не попадает) и один вход
+руками в браузере — после него проверить, что в `oauth_accounts` появилась строка `yandex`, а сессия
+переживает F5.
+
+
 
 

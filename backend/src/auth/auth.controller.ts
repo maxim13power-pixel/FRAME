@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -18,6 +20,7 @@ import {
   clientIpFromRequest,
   setSessionCookie,
 } from './session-cookie';
+import { YandexOAuthService } from './yandex-oauth.service';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginDto } from './dto/login.dto';
@@ -29,7 +32,10 @@ import { VerifyEmailDto } from './dto/verify.dto'; // ⭐ №122b
 import { ChangePasswordDto } from './dto/change-password.dto'; // ⭐ №215
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private readonly yandex: YandexOAuthService,
+  ) {}
 
   @Post('login')
   async login(
@@ -71,6 +77,54 @@ export class AuthController {
   logout(@Res({ passthrough: true }) response: ExpressResponse) {
     clearSessionCookie(response);
     return { message: 'Вы вышли из системы' };
+  }
+
+  /** ⭐ №419: старт входа через Яндекс — 302 на oauth.yandex.ru со `state`. */
+  @Get('oauth/yandex/start')
+  startYandex(@Res() response: ExpressResponse) {
+    const state = this.yandex.createState();
+    return response.redirect(this.yandex.authorizeUrl(state));
+  }
+
+  /**
+   * ⭐ №419: возврат от Яндекса. Код меняем на токен только здесь (client_secret
+   * остаётся на сервере), затем ставим обычную cookie-сессию и уводим на фронт.
+   */
+  @Get('oauth/yandex/callback')
+  async yandexCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Res() response: ExpressResponse,
+  ) {
+    const frontend = (process.env.FRONTEND_URL || 'http://localhost:5000').replace(
+      /\/$/,
+      '',
+    );
+    const fail = (reason: string) => {
+      console.warn(`[oauth:yandex] вход не удался: ${reason}`);
+      return response.redirect(`${frontend}/login?oauth=error`);
+    };
+    if (error || !code) {
+      return fail(error ? `провайдер вернул ${error}` : 'нет code');
+    }
+    try {
+      this.yandex.verifyState(state);
+      const accessToken = await this.yandex.exchangeCode(code);
+      const profile = await this.yandex.fetchProfile(accessToken);
+      const session = await this.yandex.loginWithProfile(profile, false);
+      setSessionCookie(response, session.access_token, false);
+      return response.redirect(`${frontend}/?oauth=ok`);
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : 'неизвестная ошибка');
+    }
+  }
+
+  /** ⭐ №419: кто я — по cookie-сессии (фронт вызывает после OAuth-редиректа). */
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  async me(@Req() req) {
+    return this.authService.getSessionUser(req.user.userId);
   }
 
   // ⭐ №160: «Выйти на всех устройствах» — отзывает все выданные JWT

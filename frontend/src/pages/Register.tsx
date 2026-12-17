@@ -12,8 +12,9 @@ import {
   Checkbox,
   FormControlLabel,
   Stack,
+  Divider,
 } from '@mui/material';
-import api from '../services/api';
+import api, { API_URL } from '../services/api';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
@@ -316,6 +317,27 @@ const Register: React.FC = () => {
               }}
             >
               {loading ? 'Отправляем код...' : 'Отправить код'}
+            </Button>
+            {/* ⭐ №419: регистрация/вход одним кликом через Яндекс ID */}
+            <Divider sx={{ my: 2 }}>или</Divider>
+            <Button
+              type="button"
+              fullWidth
+              variant="outlined"
+              sx={{
+                py: 1.2,
+                borderRadius: 2,
+                textTransform: 'none',
+                fontWeight: 'bold',
+                borderColor: '#fc3f1d',
+                color: '#fc3f1d',
+                '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
+              }}
+              onClick={() => {
+                window.location.href = `${API_URL}/auth/oauth/yandex/start`;
+              }}
+            >
+              Продолжить с Яндексом
             </Button>
           </Box>
         ) : (

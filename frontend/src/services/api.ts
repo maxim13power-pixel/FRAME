@@ -22,6 +22,9 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/reset-password',
   '/auth/request-code',
   '/auth/verify',
+  // ⭐ №419: /auth/me вызывается при старте, чтобы подхватить cookie-сессию после
+  // входа через Яндекс. 401 здесь = «гость», а не «истёк токен» — не редиректим.
+  '/auth/me',
 ];
 
 const isPublicAuthRequest = (url?: string): boolean =>

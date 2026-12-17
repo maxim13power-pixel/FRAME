@@ -8,6 +8,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { CaptchaModule } from '../captcha'; // ⭐ НОВОЕ
 import { EmailService } from './email.service'; // ⭐ P0-4
 import { LoginThrottleService } from './login-throttle.service'; // ⭐ №217
+import { YandexOAuthService } from './yandex-oauth.service'; // ⭐ №419
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
 
@@ -29,6 +30,12 @@ function getJwtSecret(): string {
     PrismaModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, EmailService, LoginThrottleService],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    EmailService,
+    LoginThrottleService,
+    YandexOAuthService, // ⭐ №419: вход через Яндекс ID
+  ],
 })
 export class AuthModule {}

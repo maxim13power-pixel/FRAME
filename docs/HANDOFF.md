@@ -1029,6 +1029,20 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §247 — **вход через Яндекс ID (№419, 17.12.2026)**: authorization code flow на нашем бэкенде.
+  `GET /auth/oauth/yandex/start` → 302 на `oauth.yandex.ru/authorize` со stateless `state`
+  (`exp.hmac`, 10 мин, подпись `JWT_SECRET`/`OAUTH_STATE_SECRET`); `GET /auth/oauth/yandex/callback`
+  проверяет state, меняет код на токен (`client_secret` только на сервере), читает профиль
+  (`login.yandex.ru/info`), затем ставит обычную HttpOnly-cookie и уводит на `FRONTEND_URL/?oauth=ok`.
+  Привязка — новая таблица `oauth_accounts` (уникально `provider + providerUserId`), поэтому смена
+  почты в Яндексе не ломает вход; при совпадении email с существующим аккаунтом — связываем, иначе
+  создаём пользователя со случайным паролем (задать пароль можно через «Забыли пароль?») и демо-объектом.
+  Новый `GET /auth/me` (JWT-guard) отдаёт профиль по cookie — фронт вызывает его при старте, если в
+  localStorage нет пользователя (это же чинит F5 после OAuth-редиректа); 401 для `/auth/me` в
+  `api.ts` помечен как «гость» и не выкидывает на /login. Кнопки «Войти с Яндексом» в Login/Register,
+  баннер `?oauth=error`. Тесты: `yandex-oauth.service.spec.ts` (16), Jest **59/624**, tsc 0, live:
+  `/start` → 302 с боевым `client_id`, callback с битым state → `/login?oauth=error`, `/auth/me` без
+  cookie → 401. Осталось: ключи в панель Amvera + вход руками в браузере.
 - §246 — **прод-домены и дыра в капче (№418, 17.12.2026)**: привязаны `frame-app.ru` (+www) к
   фронту и `api.frame-app.ru` к бэкенду (A → 185.147.26.234, CNAME → edge.msk1.amvera.tech,
   TXT `_amvera`/`_amvera.api`/`_amvera.www`); фронт собран с `VITE_API_BASE_URL=https://api.frame-app.ru`;

@@ -10,8 +10,9 @@ import {
   Link,
   Alert,
   Stack,
+  Divider,
 } from '@mui/material';
-import api from '../services/api';
+import api, { API_URL } from '../services/api';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import InputAdornment from '@mui/material/InputAdornment';
 import IconButton from '@mui/material/IconButton';
@@ -346,6 +347,13 @@ const Login: React.FC = () => {
               {error}
             </Alert>
           )}
+          {/* ⭐ №419: возврат от Яндекса с ошибкой (?oauth=error) */}
+          {!error &&
+            new URLSearchParams(location.search).get('oauth') === 'error' && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                Не удалось войти через Яндекс. Попробуйте ещё раз или войдите по паролю.
+              </Alert>
+            )}
           {/* ⭐ №217: капча появляется, когда сервер её требует (после 3 неудач) */}
           {captchaRequired && (
             <Box sx={{ mt: 2 }}>
@@ -374,6 +382,27 @@ const Login: React.FC = () => {
             }}
           >
             {loading ? 'Входим...' : 'Войти'}
+          </Button>
+          {/* ⭐ №419: вход через Яндекс ID (тот же экран, внешняя авторизация) */}
+          <Divider sx={{ my: 2 }}>или</Divider>
+          <Button
+            type="button"
+            fullWidth
+            variant="outlined"
+            onClick={() => {
+              window.location.href = `${API_URL}/auth/oauth/yandex/start`;
+            }}
+            sx={{
+              py: 1.2,
+              borderRadius: 2,
+              textTransform: 'none',
+              fontWeight: 'bold',
+              borderColor: '#fc3f1d',
+              color: '#fc3f1d',
+              '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
+            }}
+          >
+            Войти с Яндексом
           </Button>
         </Box>
       </Paper>

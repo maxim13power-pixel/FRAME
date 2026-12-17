@@ -156,6 +156,73 @@ export class AuthService {
     };
   }
 
+  /**
+   * ⭐ №419: аккаунт, созданный через внешнюю авторизацию (Яндекс, позже VK).
+   * Пароля у человека нет — храним случайный хеш; задать пароль можно через
+   * «Забыли пароль?». Новому аккаунту, как и при обычной регистрации, создаём
+   * демо-объект (ошибка онбординга не блокирует вход).
+   */
+  async loginOrCreateExternal(
+    profile: { email: string; fullName?: string | null },
+    rememberMe = false,
+  ) {
+    const email = profile.email.trim().toLowerCase();
+    let user = await this.prismaService.user.findUnique({ where: { email } });
+    let created = false;
+
+    if (!user) {
+      const hashedPassword = await bcrypt.hash(
+        crypto.randomBytes(24).toString('hex'),
+        10,
+      );
+      try {
+        user = await this.prismaService.user.create({
+          data: {
+            email,
+            password: hashedPassword,
+            fullName:
+              profile.fullName?.trim() ||
+              email.split('@')[0] ||
+              'Пользователь',
+            role: 'FOREMAN',
+          },
+        });
+        created = true;
+      } catch (e: any) {
+        if (e.code === 'P2002') {
+          user = await this.prismaService.user.findUnique({ where: { email } });
+        } else {
+          throw e;
+        }
+      }
+    }
+
+    if (!user) {
+      throw new ConflictException('Не удалось создать пользователя');
+    }
+    if (created) {
+      await this.createDemoObject(user.id).catch((err) => {
+        console.warn('Онбординг: не удалось создать демо-объект', err);
+      });
+    }
+    return this.login(user, rememberMe);
+  }
+
+  /** ⭐ №419: профиль текущего пользователя (нужен фронту после OAuth-редиректа). */
+  async getSessionUser(userId: number) {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId },
+    });
+    if (!user) throw new UnauthorizedException('Пользователь не найден');
+    return {
+      id: user.id,
+      name: user.fullName,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+    };
+  }
+
   // ⭐ №160: «Выйти на всех устройствах» — инкремент tokenVersion делает
   // невалидными все ранее выданные JWT (включая текущий).
   async logoutAll(userId: number) {

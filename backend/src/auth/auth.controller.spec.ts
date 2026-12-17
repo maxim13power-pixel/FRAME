@@ -8,7 +8,11 @@ import { UnauthorizedException } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { SESSION_COOKIE_NAME } from './session-cookie';
 
-const createResponse = () => ({ cookie: jest.fn(), clearCookie: jest.fn() });
+const createResponse = () => ({
+  cookie: jest.fn(),
+  clearCookie: jest.fn(),
+  redirect: jest.fn(),
+});
 
 const createRequest = (extra: Record<string, unknown> = {}) => ({
   headers: {},
@@ -24,6 +28,7 @@ describe('AuthController (⭐ №413)', () => {
     register: jest.Mock;
     changePassword: jest.Mock;
   };
+  let yandex: { createState: jest.Mock; authorizeUrl: jest.Mock; verifyState: jest.Mock };
   let controller: AuthController;
   let response: ReturnType<typeof createResponse>;
 
@@ -43,7 +48,12 @@ describe('AuthController (⭐ №413)', () => {
         message: 'Пароль изменён',
       }),
     };
-    controller = new AuthController(authService as never);
+    yandex = {
+      createState: jest.fn().mockReturnValue('1700000000000.sig'),
+      authorizeUrl: jest.fn().mockReturnValue('https://oauth.yandex.ru/authorize?x=1'),
+      verifyState: jest.fn(),
+    };
+    controller = new AuthController(authService as never, yandex as never);
     response = createResponse();
   });
 
