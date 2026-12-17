@@ -1,9 +1,9 @@
 // frontend/src/components/PhotoCaptureDialog.tsx
 // ⭐ №228: модалка «Сделать фото / из галереи» с комментарием к каждому фото.
 // Фото сжимаются на клиенте (photoCompress) — на сервер уходят ~300–400 КБ.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, IconButton, LinearProgress, Stack, TextField, Typography,
   useMediaQuery, useTheme,
 } from '@mui/material';
@@ -13,6 +13,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CloseIcon from '@mui/icons-material/Close';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import FlashOffIcon from '@mui/icons-material/FlashOff';
+import SwitchCameraIcon from '@mui/icons-material/SwitchCamera';
 import { preparePhoto, formatFileSize } from '../utils/photoCompress';
 import type { PreparedPhoto } from '../utils/photoCompress';
 import { uploadMaterialPhoto } from '../services/photoService';
@@ -21,6 +22,8 @@ import { getApiErrorMessage } from '../utils/errors';
 const MAX_PHOTOS_PER_UPLOAD = 10;
 // ⭐ №434: свой зум щипком (страница при этом не зумится — затвор остаётся на месте).
 const MAX_ZOOM = 4;
+// ⭐ №435: пресеты зума — как в iPhone.
+const ZOOM_PRESETS = [1, 2, 3, 4];
 
 const clampZoom = (value: number): number => Math.min(MAX_ZOOM, Math.max(1, value));
 
@@ -120,12 +123,28 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const zoomRef = useRef(1);
   const pinchRef = useRef<{ startDistance: number; startZoom: number } | null>(null);
   const shootingRef = useRef(false);
+  // ⭐ №435: шкала зума + переключение камеры.
+  const [pinching, setPinching] = useState(false);
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const facingRef = useRef<'environment' | 'user'>('environment');
+  const zoomBadgeRef = useRef<HTMLDivElement>(null);
   // ⭐ №434: защита от повторного getUserMedia и от «позднего» потока, если окно закрыли,
   // пока висел запрос разрешения (иначе камера остаётся включённой).
   const openingRef = useRef(false);
   const sessionRef = useRef(0);
   // objectURL превью нужно освобождать — храним актуальный список для cleanup
   const urlsRef = useRef<string[]>([]);
+
+  // ⭐ №435: СТАБИЛЬНЫЙ ref для <video>. Раньше ref был инлайновой стрелкой — React снимал
+  // и заново навешивал его на каждом рендере, сбрасывал srcObject и вызывал play(); во время
+  // щипка (много обновлений состояния) это давало чёрный экран, пока пальцы на экране.
+  const setVideoNode = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el && streamRef.current) {
+      if (el.srcObject !== streamRef.current) el.srcObject = streamRef.current;
+      void el.play().catch(() => undefined);
+    }
+  }, []);
 
   const revokeAll = () => {
     urlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -156,6 +175,33 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     void v.play().catch(() => undefined);
   };
 
+  // ⭐ №435: единый запрос потока — и для открытия, и для переключения камеры.
+  // `session` защищает от «позднего» потока: закрыли/переключили — старый ответ гасим.
+  const requestStream = async (mode: 'environment' | 'user', session: number) => {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      // ideal, а не exact: часть устройств иначе даёт OverconstrainedError.
+      // Разрешение побольше — лучше кадр, если ImageCapture недоступен.
+      video: {
+        facingMode: { ideal: mode },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      },
+      audio: false,
+    });
+    if (session !== sessionRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    stopCamera();
+    streamRef.current = stream;
+    // ⭐ №434: есть ли у этой камеры LED-фонарик (torch)
+    const track = stream.getVideoTracks()[0];
+    const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+    setTorchSupported(Boolean(caps?.torch));
+    setTorchOn(false);
+    attachStream();
+  };
+
   // ⭐ №429: getUserMedia вызываем ПРЯМО в обработчике клика (жест пользователя).
   // Раньше он дёргался из useEffect — это уже «после» жеста, и Safari / часть
   // Android-браузеров такой запрос молча отклоняли: окно открывалось, камера — нет.
@@ -165,6 +211,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     const session = sessionRef.current + 1;
     sessionRef.current = session;
     setCameraError('');
+    setZoom(1);
+    zoomRef.current = 1;
+    pinchRef.current = null;
     if (!navigator.mediaDevices?.getUserMedia) {
       openingRef.current = false;
       cameraRef.current?.click();
@@ -178,29 +227,10 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     }
     setCameraOpen(true);
     setCameraStarting(true);
+    facingRef.current = 'environment';
+    setFacing('environment');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        // ideal, а не exact: часть устройств иначе даёт OverconstrainedError.
-        // Разрешение побольше — лучше кадр, если ImageCapture недоступен.
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-        audio: false,
-      });
-      // Окно закрыли/переоткрыли, пока висел запрос разрешения — поток не нужен.
-      if (session !== sessionRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      streamRef.current = stream;
-      // ⭐ №434: есть ли у этой камеры LED-фонарик (torch)
-      const track = stream.getVideoTracks()[0];
-      const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
-      setTorchSupported(Boolean(caps?.torch));
-      setTorchOn(false);
-      attachStream();
+      await requestStream('environment', session);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (session === sessionRef.current) {
@@ -211,7 +241,41 @@ const PhotoCaptureDialog: React.FC<Props> = ({
         );
       }
     } finally {
-      if (session === sessionRef.current) setCameraStarting(false);
+      setCameraStarting(false);
+      openingRef.current = false;
+    }
+  };
+
+  // ⭐ №435: переключение фронтальная/основная. Старый поток гасим заранее — часть
+  // устройств не даёт открыть вторую камеру поверх первой.
+  const switchCamera = async () => {
+    if (openingRef.current || cameraStarting || capturing) return;
+    const next = facingRef.current === 'environment' ? 'user' : 'environment';
+    openingRef.current = true;
+    const session = sessionRef.current + 1;
+    sessionRef.current = session;
+    setCameraError('');
+    setCameraStarting(true);
+    setZoom(1);
+    zoomRef.current = 1;
+    if (videoRef.current) videoRef.current.style.transform = 'scale(1)';
+    stopCamera();
+    try {
+      await requestStream(next, session);
+      facingRef.current = next;
+      setFacing(next);
+    } catch {
+      // не вышло — возвращаемся на прежнюю камеру, чтобы человек не остался с чёрным экраном
+      try {
+        await requestStream(facingRef.current, sessionRef.current + 1);
+        sessionRef.current += 1;
+      } catch {
+        if (session === sessionRef.current) {
+          setCameraError('Не удалось переключить камеру. Закройте окно и откройте снова.');
+        }
+      }
+    } finally {
+      setCameraStarting(false);
       openingRef.current = false;
     }
   };
@@ -225,6 +289,7 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     setZoom(1);
     zoomRef.current = 1;
     pinchRef.current = null;
+    setPinching(false);
   };
 
   // ⭐ №429: поток уже получен в openCamera (внутри клика). Здесь только гасим его,
@@ -287,23 +352,39 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     }
   };
 
-  // ⭐ №434: зум щипком по превью (страница не зумится — затвор остаётся на месте).
+  // ⭐ №435: зум применяем НАПРЯМУЮ в DOM (без setState на каждое движение пальца) — так
+  // во время щипка нет рендеров и видео не чернеет. Состояние обновляем в конце жеста.
+  const applyZoom = (value: number) => {
+    const next = clampZoom(value);
+    zoomRef.current = next;
+    if (videoRef.current) videoRef.current.style.transform = `scale(${next})`;
+    if (zoomBadgeRef.current) zoomBadgeRef.current.textContent = `×${next.toFixed(1)}`;
+  };
+
+  const setZoomPreset = (value: number) => {
+    applyZoom(value);
+    setZoom(clampZoom(value));
+  };
+
+  // ⭐ №434/№435: зум щипком по превью (страница не зумится — затвор остаётся на месте).
   const onZoomTouchStart = (event: React.TouchEvent) => {
     if (event.touches.length === 2) {
       pinchRef.current = { startDistance: touchDistance(event.touches), startZoom: zoomRef.current };
+      setPinching(true);
+      applyZoom(zoomRef.current);
     }
   };
 
   const onZoomTouchMove = (event: React.TouchEvent) => {
     const pinch = pinchRef.current;
     if (!pinch || event.touches.length !== 2 || pinch.startDistance === 0) return;
-    const next = clampZoom(pinch.startZoom * (touchDistance(event.touches) / pinch.startDistance));
-    zoomRef.current = next;
-    setZoom(next);
+    applyZoom(pinch.startZoom * (touchDistance(event.touches) / pinch.startDistance));
   };
 
   const onZoomTouchEnd = () => {
     pinchRef.current = null;
+    setPinching(false);
+    setZoom(clampZoom(zoomRef.current));
   };
 
   const addFiles = async (files: FileList | File[] | null) => {
@@ -587,14 +668,7 @@ const PhotoCaptureDialog: React.FC<Props> = ({
           <>
             {/* Видео на весь экран: object-fit cover — как в камере, без «окошка» и полей */}
             <video
-              ref={(el) => {
-                // ⭐ №429: поток могли получить ДО монтирования <video> — вешаем здесь
-                videoRef.current = el;
-                if (el && streamRef.current) {
-                  el.srcObject = streamRef.current;
-                  void el.play().catch(() => undefined);
-                }
-              }}
+              ref={setVideoNode}
               autoPlay
               muted
               playsInline
@@ -606,8 +680,8 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                 objectFit: 'cover',
                 background: '#000',
                 display: 'block',
-                // ⭐ №434: наш цифровой зум (щипок) — превью масштабируется, затвор не двигается
-                transform: `scale(${zoom})`,
+                // ⭐ №435: transform ставим напрямую из обработчиков зума (без рендеров),
+                // поэтому в style его НЕ биндим — иначе React сбрасывал бы зум при каждом рендере.
                 transformOrigin: 'center center',
                 willChange: 'transform',
               }}
@@ -660,26 +734,6 @@ const PhotoCaptureDialog: React.FC<Props> = ({
               </IconButton>
             )}
 
-            {/* ⭐ №434: индикатор зума — тап сбрасывает на ×1 */}
-            {zoom > 1.05 && (
-              <Chip
-                label={`×${zoom.toFixed(1)}`}
-                size="small"
-                onClick={() => {
-                  zoomRef.current = 1;
-                  setZoom(1);
-                }}
-                sx={{
-                  position: 'absolute',
-                  top: 'calc(8px + env(safe-area-inset-top))',
-                  left: torchSupported ? 64 : 8,
-                  height: 32,
-                  color: '#fff',
-                  bgcolor: 'rgba(0,0,0,0.45)',
-                }}
-              />
-            )}
-
             {/* Закрыть — сверху справа, с отступом под «челку» */}
             <IconButton
               onClick={closeCamera}
@@ -713,39 +767,123 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                 background: 'linear-gradient(to top, rgba(0,0,0,0.65), rgba(0,0,0,0))',
               }}
             >
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>
-                Наведите на объект • щипок — зум
-              </Typography>
+              {/* ⭐ №435: шкала зума как в iPhone — пресеты; при щипке показываем живое значение */}
               <Box
-                component="button"
-                type="button"
-                onClick={() => void takeShot()}
-                disabled={cameraStarting || capturing}
-                aria-label="Снять"
                 sx={{
-                  width: 76,
-                  height: 76,
-                  p: 0,
-                  borderRadius: '50%',
-                  border: '4px solid #fff',
-                  bgcolor: 'rgba(255,255,255,0.25)',
-                  cursor: 'pointer',
-                  transition: 'transform 80ms ease-out, background-color 80ms ease-out',
-                  '&:active': { bgcolor: '#fff', transform: 'scale(0.94)' },
-                  '&:disabled': { opacity: 0.5, cursor: 'default' },
+                  height: 40,
+                  mb: 1.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 1,
                 }}
-              />
-              <Button
-                size="small"
-                startIcon={<PhotoLibraryIcon />}
-                onClick={() => {
-                  closeCamera();
-                  galleryRef.current?.click();
-                }}
-                sx={{ color: 'rgba(255,255,255,0.85)', textTransform: 'none' }}
               >
-                Из галереи
-              </Button>
+                {pinching ? (
+                  <Box
+                    ref={zoomBadgeRef}
+                    sx={{
+                      minWidth: 68,
+                      height: 36,
+                      px: 1.5,
+                      borderRadius: '18px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      bgcolor: '#ffd54f',
+                      color: '#04164b',
+                      fontSize: 14,
+                      fontWeight: 800,
+                    }}
+                  >
+                    ×{zoom.toFixed(1)}
+                  </Box>
+                ) : (
+                  ZOOM_PRESETS.map((preset) => {
+                    const active = Math.abs(zoom - preset) < 0.05;
+                    return (
+                      <Box
+                        key={preset}
+                        component="button"
+                        type="button"
+                        onClick={() => setZoomPreset(preset)}
+                        aria-label={`Зум ${preset}×`}
+                        sx={{
+                          width: 36,
+                          height: 36,
+                          p: 0,
+                          borderRadius: '50%',
+                          border: '1px solid rgba(255,255,255,0.55)',
+                          bgcolor: active ? '#fff' : 'rgba(0,0,0,0.35)',
+                          color: active ? '#04164b' : 'rgba(255,255,255,0.9)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          transition: 'background-color 120ms ease-out, color 120ms ease-out',
+                        }}
+                      >
+                        {preset}×
+                      </Box>
+                    );
+                  })
+                )}
+              </Box>
+
+              {/* ⭐ №435: слева — камера, по центру — затвор, справа — галерея (без подписей) */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', width: '100%' }}>
+                <IconButton
+                  onClick={() => void switchCamera()}
+                  disabled={cameraStarting || capturing}
+                  aria-label={facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить основную камеру'}
+                  sx={{
+                    justifySelf: 'start',
+                    width: 56,
+                    height: 56,
+                    color: 'rgba(255,255,255,0.9)',
+                    bgcolor: 'rgba(0,0,0,0.35)',
+                    '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' },
+                  }}
+                >
+                  <SwitchCameraIcon />
+                </IconButton>
+
+                <Box
+                  component="button"
+                  type="button"
+                  onClick={() => void takeShot()}
+                  disabled={cameraStarting || capturing}
+                  aria-label="Снять"
+                  sx={{
+                    width: 76,
+                    height: 76,
+                    p: 0,
+                    borderRadius: '50%',
+                    border: '4px solid #fff',
+                    bgcolor: 'rgba(255,255,255,0.25)',
+                    cursor: 'pointer',
+                    transition: 'transform 80ms ease-out, background-color 80ms ease-out',
+                    '&:active': { bgcolor: '#fff', transform: 'scale(0.94)' },
+                    '&:disabled': { opacity: 0.5, cursor: 'default' },
+                  }}
+                />
+
+                <IconButton
+                  onClick={() => {
+                    closeCamera();
+                    galleryRef.current?.click();
+                  }}
+                  aria-label="Выбрать из галереи"
+                  sx={{
+                    justifySelf: 'end',
+                    width: 56,
+                    height: 56,
+                    color: 'rgba(255,255,255,0.85)',
+                    bgcolor: 'rgba(0,0,0,0.35)',
+                    '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' },
+                  }}
+                >
+                  <PhotoLibraryIcon />
+                </IconButton>
+              </Box>
             </Box>
           </>
         )}
