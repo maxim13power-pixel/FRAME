@@ -4,6 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { Box, CircularProgress } from '@mui/material';
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary'; // ⭐ №430: белый экран при переходах
 import theme from './theme';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { FeedbackProvider } from './contexts/FeedbackContext';
@@ -146,10 +147,12 @@ function App() {
             <AccessRevokedModal />
             {/* ⭐ №309: всплывающие уведомления о заявках на доступ к объектам */}
             <AccessRequestWatcher />
-            {/* ⭐ Suspense для lazy-страниц */}
-            <Suspense fallback={<PageLoader />}>
-              <AppRoutes />
-            </Suspense>
+            {/* ⭐ Suspense для lazy-страниц; ⭐ №430 — ловим сбой подгрузки чанка */}
+            <ErrorBoundary>
+              <Suspense fallback={<PageLoader />}>
+                <AppRoutes />
+              </Suspense>
+            </ErrorBoundary>
           </FeedbackProvider>
         </AuthProvider>
       </BrowserRouter>

@@ -14,6 +14,18 @@ import { initErrorReporter } from './utils/errorReporter'
 // ⭐ №396: перехват ошибок подключаем ДО рендера — иначе ошибки первого рендера теряются.
 initErrorReporter();
 
+// ⭐ №430: Vite бросает это событие, когда lazy-чанк не загрузился (после деплоя имена
+// файлов поменялись). Без обработчика — пустой экран до ручной перезагрузки.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const key = 'frame:chunk-reload-at';
+  const last = Number(sessionStorage.getItem(key) || 0);
+  if (Date.now() - last > 10000) {
+    sessionStorage.setItem(key, String(Date.now()));
+    window.location.reload();
+  }
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
