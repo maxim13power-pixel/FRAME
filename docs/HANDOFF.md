@@ -1043,6 +1043,13 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   баннер `?oauth=error`. Тесты: `yandex-oauth.service.spec.ts` (16), Jest **59/624**, tsc 0, live:
   `/start` → 302 с боевым `client_id`, callback с битым state → `/login?oauth=error`, `/auth/me` без
   cookie → 401. Осталось: ключи в панель Amvera + вход руками в браузере.
+  **Деплой (17.12.2026)**: `397fde7` → Amvera (be `4c28143`, fe `c05fd8a`). Прод живой:
+  `/health` 200, `/auth/me` без cookie → 401, `/auth/oauth/yandex/start` → **503** с текстом
+  «Яндекс-вход не настроен: YANDEX_OAUTH_CLIENT_ID, YANDEX_OAUTH_CLIENT_SECRET,
+  YANDEX_OAUTH_REDIRECT_URI» — то есть код на месте, а переменных в панели Amvera ещё нет
+  (`backend/.env` в репозиторий не попадает). Фронт отдаёт бандл `index-BEbKEe4e.js`, в нём есть
+  `oauth/yandex` и «Войти с Яндексом». Проверка домена шла с `curl --resolve frame-app.ru:443:185.147.26.234`,
+  потому что локальный DNS ещё кэширует парковку reg.ru.
 - §246 — **прод-домены и дыра в капче (№418, 17.12.2026)**: привязаны `frame-app.ru` (+www) к
   фронту и `api.frame-app.ru` к бэкенду (A → 185.147.26.234, CNAME → edge.msk1.amvera.tech,
   TXT `_amvera`/`_amvera.api`/`_amvera.www`); фронт собран с `VITE_API_BASE_URL=https://api.frame-app.ru`;

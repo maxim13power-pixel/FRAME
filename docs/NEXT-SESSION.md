@@ -1,5 +1,13 @@
 # Передача в новую сессию (после №409)
 
+> **Обновление 17.12.2026 (№419):** вход через Яндекс ID реализован и задеплоен (`397fde7`).
+> Осталось два внешних шага владельца: (1) вписать `YANDEX_OAUTH_CLIENT_ID`,
+> `YANDEX_OAUTH_CLIENT_SECRET`, `YANDEX_OAUTH_REDIRECT_URI=https://api.frame-app.ru/auth/oauth/yandex/callback`
+> в панель Amvera (проект `frame-backend`) и перезапустить приложение — без них `/auth/oauth/yandex/start`
+> отвечает 503 с перечнем недостающих переменных; (2) один вход руками через `https://frame-app.ru/login`
+> («Войти с Яндексом»), после чего проверить строку `yandex` в `oauth_accounts` и что F5 держит сессию.
+> Подробности — `PROJECT_STATUS.md` №419 и `docs/HANDOFF.md` §247.
+
 > Актуально на **27.11.2026**. `main` = вся работа №393–№409, дерево чистое.
 > Правило `.clinerules`: `git checkout/merge/push main` Cline **не делает** — только владелец.
 >
