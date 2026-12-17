@@ -1,0 +1,88 @@
+// backend/src/captcha/captcha.service.spec.ts
+// ⭐ №418: политика fail-open/fail-closed и разбор ответов Яндекса.
+// @nestjs/axios поставляется как ESM и ломает парсер Jest — подменяем модуль.
+jest.mock('@nestjs/axios', () => ({ HttpService: class HttpService {} }));
+
+import { of, throwError } from 'rxjs';
+import { CaptchaService } from './captcha.service';
+
+const make = (opts: { key?: string; response?: unknown; error?: boolean }) => {
+  const http = {
+    get: jest.fn(() =>
+      opts.error
+        ? throwError(() => new Error('network down'))
+        : of({ data: opts.response }),
+    ),
+  };
+  const config = {
+    get: jest.fn((name: string) =>
+      name === 'SMARTCAPTCHA_SERVER_KEY' ? opts.key : undefined,
+    ),
+  };
+  return new CaptchaService(http as never, config as never);
+};
+
+describe('CaptchaService (⭐ №418)', () => {
+  const originalEnv = process.env;
+  beforeEach(() => {
+    process.env = { ...originalEnv, NODE_ENV: 'test' };
+    delete process.env.CAPTCHA_FAIL_OPEN;
+  });
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it('пустой токен → false, без запроса к Яндексу', async () => {
+    const service = make({ key: 'secret' });
+    await expect(service.validate('', '1.2.3.4')).resolves.toBe(false);
+    await expect(service.validate(undefined, '1.2.3.4')).resolves.toBe(false);
+  });
+
+  it('нет серверного ключа: dev → пропускает, prod → отказывает', async () => {
+    process.env.NODE_ENV = 'development';
+    await expect(make({}).validate('token', '1.2.3.4')).resolves.toBe(true);
+
+    process.env.NODE_ENV = 'production';
+    await expect(make({}).validate('token', '1.2.3.4')).resolves.toBe(false);
+  });
+
+  it('status=ok → true', async () => {
+    const service = make({
+      key: 'secret',
+      response: { status: 'ok', message: '', host: 'frame-app.ru' },
+    });
+    await expect(service.validate('token', '1.2.3.4')).resolves.toBe(true);
+  });
+
+  it('status=failed (робот или битый токен) → false', async () => {
+    const service = make({
+      key: 'secret',
+      response: { status: 'failed', message: 'Invalid or expired Token.' },
+    });
+    await expect(service.validate('token', '1.2.3.4')).resolves.toBe(false);
+  });
+
+  it('сеть упала: prod → fail-closed (false)', async () => {
+    process.env.NODE_ENV = 'production';
+    const service = make({ key: 'secret', error: true });
+    await expect(service.validate('token', '1.2.3.4')).resolves.toBe(false);
+  });
+
+  it('сеть упала: dev → fail-open (true), и это можно переопределить', async () => {
+    process.env.NODE_ENV = 'development';
+    await expect(
+      make({ key: 'secret', error: true }).validate('token', '1.2.3.4'),
+    ).resolves.toBe(true);
+
+    process.env.CAPTCHA_FAIL_OPEN = '0';
+    await expect(
+      make({ key: 'secret', error: true }).validate('token', '1.2.3.4'),
+    ).resolves.toBe(false);
+
+    process.env.NODE_ENV = 'production';
+    process.env.CAPTCHA_FAIL_OPEN = '1';
+    await expect(
+      make({ key: 'secret', error: true }).validate('token', '1.2.3.4'),
+    ).resolves.toBe(true);
+  });
+});

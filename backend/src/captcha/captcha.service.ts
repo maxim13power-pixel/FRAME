@@ -28,11 +28,27 @@ export class CaptchaService {
 
   // 🔒 URL хардкодим НАМЕРЕННО — это публичный endpoint Яндекса,
   // не секрет. Делать его конфигурируемым = лишняя сложность без выгоды.
+  // ⭐ №418: актуальный хост из документации (старый yandexcloud.net ещё отвечает,
+  // но новый — канонический).
   private readonly VALIDATE_URL =
-    'https://smartcaptcha.yandexcloud.net/validate';
+    'https://smartcaptcha.cloud.yandex.ru/validate';
 
   // ⭐ Timeout в миллисекундах
   private readonly TIMEOUT_MS = 5000;
+
+  /**
+   * ⭐ №418: что делать, если Яндекс недоступен/ответил ошибкой сети.
+   * Раньше всегда «пропускаем» (fail-open) — в проде это означает, что при сетевом
+   * сбое капча отключается целиком (регистрация без токена проходила).
+   * Теперь: dev — пропускаем (удобно локально), prod — отказываем (fail-closed).
+   * Переопределяется явно: CAPTCHA_FAIL_OPEN=1|0.
+   */
+  private get failOpen(): boolean {
+    const raw = process.env.CAPTCHA_FAIL_OPEN?.trim();
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+    return process.env.NODE_ENV !== 'production';
+  }
 
   constructor(
     private readonly http: HttpService,
@@ -109,10 +125,18 @@ export class CaptchaService {
       // 🔒 Проверка на null с type narrowing: после if response !== null,
       // TypeScript знает что response — AxiosResponse<SmartCaptchaResponse>
       if (response === null) {
-        this.logger.warn(
-          'Fail-open: Яндекс SmartCaptcha недоступен, пропускаем пользователя',
+        // ⭐ №418: Яндекс недоступен. В проде НЕ пропускаем (fail-closed),
+        // иначе капча превращается в фикцию при любом сетевом сбое.
+        if (this.failOpen) {
+          this.logger.warn(
+            'Fail-open: Яндекс SmartCaptcha недоступен, пропускаем пользователя',
+          );
+          return true;
+        }
+        this.logger.error(
+          'Fail-closed: Яндекс SmartCaptcha недоступен, запрос отклонён',
         );
-        return true;
+        return false;
       }
 
       if (!response.data) {
@@ -136,14 +160,14 @@ export class CaptchaService {
       });
       return false;
     } catch (error) {
-      // 🔒 Финальная страховка: любая непредвиденная ошибка → fail-open
+      // 🔒 Финальная страховка: непредвиденная ошибка → по политике failOpen
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       this.logger.error(
         `Непредвиденная ошибка в CaptchaService: ${errorMessage}`,
         error instanceof Error ? error.stack : undefined,
       );
-      return true;
+      return this.failOpen;
     }
   }
 }
