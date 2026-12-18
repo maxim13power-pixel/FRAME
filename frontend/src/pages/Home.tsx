@@ -739,7 +739,7 @@ const Home: React.FC = () => {
           {fixesVisible.map(f => (
             <Box
               key={f.id}
-              onClick={() => navigate(`/objects/${f.material.project.object.id}/projects/${f.material.project.id}/materials`)}
+              onClick={() => navigate(`/objects/${f.material.project.object.id}/projects/${f.material.project.id}/materials?materialId=${f.material.id}`)}
               // ⭐ №313: подсветка строки при наведении — как в «Горит на неделе»
               sx={{
                 cursor: 'pointer',
