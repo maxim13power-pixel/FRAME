@@ -1029,6 +1029,11 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §270 — **единый фон: убрали хардкод #f0f4fa (№448, 18.12.2026)**: после №447 стал виден «прямоугольник» —
+  `Dashboard.tsx` красил оболочку в `#f0f4fa`, а холст/тема в `#f5f9ff`. Заменили во всех страницах
+  (`Dashboard`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Terms`, `Privacy`, `AcceptInvite`)
+  на `'background.default'`, в `index.css` фон `html`/`body` = `#f5f9ff`. Проверки: tsc 0,
+  build 24,3 с (`index-DSSYYuMI.js`, `index-DeiS9rIz.css`), деплой (`2327fec`).
 - §269 — **фон страницы: убрана белая полоса (№447, 18.12.2026)**: в `index.css` (шаблон Vite) у
   `:root` в light-схеме был `background-color: #ffffff` — холст белый, синий только на body; при
   горизонтальном переполнении широкой сметы/зум-ауте появлялась белая полоса. Убрали белый фон у
