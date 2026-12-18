@@ -79,6 +79,8 @@ export function HowItWorks() {
 }
 
 export function ScreensSection() {
+  const [wideShot, phoneShot] = SCREENS.shots;
+
   return (
     <Box
       component="section"
@@ -94,17 +96,18 @@ export function ScreensSection() {
           text={SCREENS.text}
         />
         <Box className="fl-screens-grid">
-          {SCREENS.shots.map((shot) => (
-            <Shot key={shot.id} shot={shot} />
-          ))}
-        </Box>
-        <Box component="dl" className="fl-facts">
-          {FACTS.map((fact) => (
-            <Box className="fl-fact" key={fact.label}>
-              <Typography component="dt">{fact.label}</Typography>
-              <Typography component="dd">{fact.text}</Typography>
+          <Shot key={phoneShot.id} shot={phoneShot} />
+          <Box className="fl-screens-main">
+            <Shot key={wideShot.id} shot={wideShot} />
+            <Box component="dl" className="fl-facts">
+              {FACTS.map((fact) => (
+                <Box className="fl-fact" key={fact.label}>
+                  <Typography component="dt">{fact.label}</Typography>
+                  <Typography component="dd">{fact.text}</Typography>
+                </Box>
+              ))}
             </Box>
-          ))}
+          </Box>
         </Box>
       </Box>
     </Box>

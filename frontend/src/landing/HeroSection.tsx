@@ -15,8 +15,6 @@ import {
   rowPercent,
 } from './content';
 
-const factPercent = Math.round((HERO_SUMMARY.fact / HERO_SUMMARY.plan) * 100);
-
 export default function HeroSection() {
   return (
     <Box component="section" className="fl-hero" aria-labelledby="fl-hero-title">
@@ -109,16 +107,16 @@ export default function HeroSection() {
                 </Box>
                 <Box className="fl-summary-progress">
                   <Box component="span" className="fl-summary-label">
-                    Готово по деньгам
+                    Объём работ
                   </Box>
                   <Box className="fl-progress-line">
                     <Box component="span" className="fl-summary-value">
-                      {factPercent}%
+                      {HERO_SUMMARY.volumePercent}%
                     </Box>
                     <Box component="small">{HERO_SUMMARY.positions} позиций</Box>
                   </Box>
                   <Box className="fl-bar" aria-hidden="true">
-                    <Box component="span" style={{ width: `${factPercent}%` }} />
+                    <Box component="span" style={{ width: `${HERO_SUMMARY.volumePercent}%` }} />
                   </Box>
                 </Box>
               </Box>

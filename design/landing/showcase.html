@@ -22,6 +22,7 @@
     figure img { display: block; width: 100%; height: auto; border: 1px solid #d7e2f0; border-radius: 8px; background: #fff; }
     figcaption { margin-top: 10px; color: #50617a; font-size: 13px; }
     .note { margin: 28px 0 0; padding-top: 18px; border-top: 1px solid #d7e2f0; color: #50617a; font-size: 13px; }
+    .screens { margin-top: 28px; }
     code { color: #125ca6; }
     @media (max-width: 800px) {
       .wrap { padding: 24px 16px 40px; }
@@ -47,7 +48,12 @@
       </figure>
     </div>
 
-    <p class="note">Проверено: <code>tsc --noEmit</code>, <code>eslint</code>, <code>vite build</code>; Lighthouse mobile — performance 92, CLS 0. Скриншоты в секции «Экраны» появятся после добавления двух PNG в <code>frontend/public/images/</code>.</p>
+    <figure class="screens">
+      <img src="previews/screens.png" alt="Секция «Экраны» лендинга FRAME: смета в браузере, главная на телефоне и факты о продукте">
+      <figcaption>Секция «Экраны»: реальные снимки сметы и мобильной главной; факты — под сметой.</figcaption>
+    </figure>
+
+    <p class="note">Проверено: <code>tsc --noEmit</code>, <code>eslint</code>, <code>vite build</code>; Lighthouse mobile — performance 93, CLS 0. В секции «Экраны» — реальные скриншоты сметы и главной на телефоне. Скриншот фиксации с фото владелец ещё не присылал.</p>
   </main>
 </body>
 </html>

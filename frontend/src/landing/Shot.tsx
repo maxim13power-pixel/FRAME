@@ -12,8 +12,8 @@ export default function Shot({ shot }: ShotProps) {
   const [state, setState] = useState<LoadState>('loading');
 
   return (
-    <Box component="figure" className="fl-shot">
-      <Box className="fl-shot-media">
+    <Box component="figure" className={`fl-shot fl-shot--${shot.variant}`}>
+      <Box className={`fl-shot-media fl-shot-media--${shot.variant}`}>
         {state !== 'error' ? (
           <Box
             component="img"
@@ -22,8 +22,8 @@ export default function Shot({ shot }: ShotProps) {
             className={`fl-shot-img${state === 'ready' ? ' is-ready' : ''}`}
             loading="lazy"
             decoding="async"
-            width={1200}
-            height={750}
+            width={shot.width}
+            height={shot.height}
             onLoad={() => setState('ready')}
             onError={() => setState('error')}
           />
@@ -46,12 +46,24 @@ export default function Shot({ shot }: ShotProps) {
 
       <Box component="figcaption" className="fl-shot-caption">
         <Box component="span" className="fl-shot-meta">
-          Экран {shot.index}
+          {shot.meta}
         </Box>
         <Typography component="h3" className="fl-h3 fl-shot-title">
           {shot.title}
         </Typography>
         <Typography className="fl-body">{shot.text}</Typography>
+        {state !== 'error' ? (
+          <Box
+            component="a"
+            href={shot.src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fl-shot-open"
+            aria-label={`${shot.title}: открыть скриншот в полном размере`}
+          >
+            Открыть скриншот в полном размере
+          </Box>
+        ) : null}
       </Box>
     </Box>
   );
