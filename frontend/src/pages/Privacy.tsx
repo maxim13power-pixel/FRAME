@@ -29,7 +29,7 @@ Email: ${SUPPORT_EMAIL}`;
 const Privacy: React.FC = () => {
   const navigate = useNavigate();
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: '#f0f4fa', p: 2 }}>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', p: 2 }}>
       <Paper elevation={0} sx={{ maxWidth: 800, mx: 'auto', p: 4, borderRadius: 3, my: 4 }}>
         <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>Политика конфиденциальности</Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 3 }}>

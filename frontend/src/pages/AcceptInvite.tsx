@@ -177,7 +177,7 @@ const AcceptInvite: React.FC = () => {
     <Box
       sx={{
         minHeight: '100vh',
-        bgcolor: '#f0f4fa',
+        bgcolor: 'background.default',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

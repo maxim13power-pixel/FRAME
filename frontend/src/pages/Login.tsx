@@ -113,7 +113,7 @@ const Login: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '100vh',
-        backgroundColor: '#f0f4fa',
+        backgroundColor: 'background.default',
         position: 'relative', // ⭐ Шаг 68: внешние отступы как у Register
       }}
     >

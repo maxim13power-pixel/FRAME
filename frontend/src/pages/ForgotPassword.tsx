@@ -35,7 +35,7 @@ setLoading(false);
 };
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', backgroundColor: '#f0f4fa', p: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', backgroundColor: 'background.default', p: 0 }}>
       <Paper elevation={0} sx={{ p: 4, borderRadius: 4, width: '100%', maxWidth: 400, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         {/* ⭐ Шаг 72: ссылка возврата наверх в стиле Login/Register, без подчёркивания */}
         <Link

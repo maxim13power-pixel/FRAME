@@ -86,7 +86,7 @@ const SIDEBAR_HEADER_H = 64;
 
   return (
     <MobileHeaderProvider>
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f0f4fa', position: 'relative' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default', position: 'relative' }}>
       {/* Мобильная шапка */}
       {isMobile && (
         <AppHeader onMenuClick={() => setDrawerOpen(true)} />

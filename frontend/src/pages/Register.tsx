@@ -229,7 +229,7 @@ const Register: React.FC = () => {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '100vh',
-        backgroundColor: '#f0f4fa',
+        backgroundColor: 'background.default',
         p: 0,
       }}
     >
