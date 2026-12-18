@@ -3022,9 +3022,11 @@ onClose={() => setFilterAnchorEl(null)}
           // ⭐ №401: никакого собственного скролла — иначе шапка не может липнуть к окну
           // (`position: sticky` цепляется к ближайшему скролл-контейнеру). Если таблица шире
           // экрана, горизонтально прокручивается страница, а шапка едет вместе с колонками.
-          sx={{ mb: 2, overflow: 'visible' }}
+          // ⭐ №449: фон задаём явно, иначе сквозь строки просвечивает фон оболочки
+          // (смета выглядела «залитой» синим вместо белой карточки).
+          sx={{ mb: 2, overflow: 'visible', bgcolor: 'background.paper' }}
         >
-          <Table sx={{ minWidth: 1500, ...(dragSelecting ? { userSelect: 'none' } : {}) }}>
+          <Table sx={{ minWidth: 1500, bgcolor: 'background.paper', ...(dragSelecting ? { userSelect: 'none' } : {}) }}>
 <TableHead ref={tableHeadRef} sx={{ bgcolor: '#e3f2fd', '& th': { bgcolor: '#e3f2fd' } }}>
 <TableRow>
 <TableCell rowSpan={2} sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>

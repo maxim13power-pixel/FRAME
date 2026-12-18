@@ -77,11 +77,15 @@ const MaterialRowInner: React.FC<MaterialRowProps> = ({
       id={`material-row-${m.id}`}
       // ⭐ №297: тянем мышь по строкам — выделяется диапазон от нажатой строки
       onMouseEnter={() => onHoverRow(index)}
-      sx={highlighted
-        ? { bgcolor: '#fff8e1', transition: 'background-color 0.3s' }
-        : selected
-          ? { bgcolor: 'rgba(25, 118, 210, 0.08)' }
-          : undefined}
+      sx={[
+        // ⭐ №449: база строки — белая (иначе сквозь прозрачные ячейки виден фон оболочки)
+        { bgcolor: 'background.paper' },
+        highlighted
+          ? { bgcolor: '#fff8e1', transition: 'background-color 0.3s' }
+          : selected
+            ? { bgcolor: 'rgba(25, 118, 210, 0.08)' }
+            : {},
+      ]}
     >
       {/* ⭐ №292/№297: чекбокс + номер — клик, Shift+Click и «протяжка» мышью */}
       <TableCell
