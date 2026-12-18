@@ -25,6 +25,7 @@ import {
   Collapse,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import SearchIcon from '@mui/icons-material/Search';
 import AddHomeIcon from '@mui/icons-material/AddHome';
@@ -211,6 +212,8 @@ const [candidatesLoading, setCandidatesLoading] = useState(false);
 const [candidatesError, setCandidatesError] = useState('');
 const [candidatesQuery, setCandidatesQuery] = useState('');
 const [candidateBusyId, setCandidateBusyId] = useState<number | null>(null);
+// ⭐ №454: подтверждение перед добавлением — показываем, что человек увидит
+const [confirmCandidate, setConfirmCandidate] = useState<AccessCandidate | null>(null);
 // ⭐ №351: изменение доступа человека прямо из списка кандидатов
 const [editCandidate, setEditCandidate] = useState<AccessCandidate | null>(null);
 const [editGrantRole, setEditGrantRole] = useState<Record<number, AccessRole>>({});
@@ -3069,6 +3072,9 @@ trailing: headerTrailing,
                           .map((c) => (
                             <Box
                               key={c.userId}
+                              onClick={() => {
+                                if (!c.objectWide) setConfirmCandidate(c);
+                              }}
                               sx={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -3076,6 +3082,9 @@ trailing: headerTrailing,
                                 p: 1,
                                 borderRadius: 2,
                                 bgcolor: '#f5f7fa',
+                                // ⭐ №454: строка кликабельна, если человека ещё нет на весь объект
+                                cursor: c.objectWide ? 'default' : 'pointer',
+                                '&:hover': c.objectWide ? undefined : { bgcolor: 'rgba(25,118,210,0.08)' },
                               }}
                             >
                               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -3094,25 +3103,18 @@ trailing: headerTrailing,
                                   <Button
                                     size="small"
                                     variant="outlined"
-                                    onClick={() => openEditCandidate(c)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openEditCandidate(c);
+                                    }}
                                   >
                                     Изменить
                                   </Button>
                                 </Stack>
                               ) : (
                                 <Stack direction="row" spacing={0.5} alignItems="center">
-                                  {/* ⭐ №453: человек может быть только в проектах объекта —
-                                      тогда его можно «повысить» до всего объекта (сервер
-                                      поглощает проектные доступы объектным, №341). */}
                                   {c.inObject && <Chip size="small" label="в проектах" />}
-                                  <Button
-                                    size="small"
-                                    variant="contained"
-                                    disabled={candidateBusyId === c.userId}
-                                    onClick={() => void handleAddCandidate(c)}
-                                  >
-                                    {c.inObject ? 'На весь объект' : 'Добавить'}
-                                  </Button>
+                                  <ChevronRightIcon sx={{ color: 'text.secondary' }} />
                                 </Stack>
                               )}
                             </Box>
@@ -3124,6 +3126,65 @@ trailing: headerTrailing,
                         Закрыть
                       </Button>
                     </Stack>
+                  </Paper>
+                </Modal>
+
+                {/* ⭐ №454: подтверждение добавления — «что человек увидит и сможет» */}
+                <Modal
+                  open={confirmCandidate != null}
+                  onClose={() => setConfirmCandidate(null)}
+                  disableRestoreFocus
+                >
+                  <Paper
+                    sx={{
+                      position: 'absolute',
+                      top: '50%',
+                      left: '50%',
+                      transform: 'translate(-50%, -50%)',
+                      width: { xs: '92%', sm: 460 },
+                      p: 3,
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Typography variant="h6" gutterBottom>Пригласить участника?</Typography>
+                    {confirmCandidate && (
+                      <>
+                        <Typography variant="body2" sx={{ mb: 1.5 }}>
+                          Вы добавляете участника{' '}
+                          <b>{confirmCandidate.fullName || confirmCandidate.email || confirmCandidate.phone || 'без имени'}</b>
+                          {confirmCandidate.inObject
+                            ? '. Сейчас он видит только отдельные проекты — после подтверждения увидит весь объект.'
+                            : '.'}
+                        </Typography>
+                        <Box sx={{ p: 1.5, bgcolor: '#f5f7fa', borderRadius: 2, mb: 2 }}>
+                          <Typography variant="body2">Роль: <b>{roleLabel(linkRole)}</b></Typography>
+                          <Typography variant="body2">
+                            Цены: <b>{linkHidePrices ? 'не увидит' : 'увидит'}</b>
+                          </Typography>
+                          {linkRole === 'FOREMAN' && (
+                            <Typography variant="body2">
+                              Создавать проекты: <b>{linkCanCreateProjects ? 'сможет' : 'не сможет'}</b>
+                            </Typography>
+                          )}
+                        </Box>
+                        <Stack direction="row" spacing={1} justifyContent="flex-end">
+                          <Button variant="outlined" onClick={() => setConfirmCandidate(null)}>
+                            Отмена
+                          </Button>
+                          <Button
+                            variant="contained"
+                            disabled={candidateBusyId === confirmCandidate.userId}
+                            onClick={() => {
+                              const candidate = confirmCandidate;
+                              setConfirmCandidate(null);
+                              void handleAddCandidate(candidate);
+                            }}
+                          >
+                            Пригласить
+                          </Button>
+                        </Stack>
+                      </>
+                    )}
                   </Paper>
                 </Modal>
 
