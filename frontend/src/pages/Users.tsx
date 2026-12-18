@@ -4,6 +4,7 @@ import {
   CircularProgress, Alert, Button, IconButton, useMediaQuery, useTheme,
 } from '@mui/material';
 import HomeWorkIcon from '@mui/icons-material/HomeWork';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useNavigate } from 'react-router-dom';
 import { useBackNavigation } from '../hooks/useBackNavigation';
@@ -156,7 +157,14 @@ const goBack = useBackNavigation('/settings');
                         )}
                       </Box>
                       <Chip label={roleLabel(m.role)} size="small" color={roleColor(m.role)} />
-                      {m.hidePrices && <Chip label="🙈 без цен" size="small" variant="outlined" />}
+                      {m.hidePrices && (
+                        <Chip
+                          label="без цен"
+                          icon={<VisibilityOffIcon />}
+                          size="small"
+                          variant="outlined"
+                        />
+                      )}
                     </Box>
                   ))}
                 </Stack>

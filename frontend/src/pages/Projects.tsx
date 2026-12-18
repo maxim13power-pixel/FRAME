@@ -33,6 +33,7 @@ import type { ProjectData, AvailableProject } from '../services/projectService';
 import { fetchEstimateTemplates, createEstimateTemplate, applyEstimateTemplate, deleteEstimateTemplate } from '../services/estimateTemplateService';
 import type { EstimateTemplate } from '../services/estimateTemplateService';
 import NoteAddIcon from '@mui/icons-material/NoteAdd';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import SearchIcon from '@mui/icons-material/Search';
 import IconButton from '@mui/material/IconButton';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -2372,9 +2373,13 @@ onBack: goBack,
                               (r) => `${REMINDER_ROLE_ICON[r]} ${REMINDER_ROLE_LABEL[r]}`,
                             )
                             .join(', ')}
-                          {member.hiddenCount > 0
-                            ? ` • 🙈 цены скрыты в ${member.hiddenCount}`
-                            : ''}
+                          {member.hiddenCount > 0 && (
+                            <>
+                              {' • '}
+                              <VisibilityOffIcon sx={{ fontSize: 14, verticalAlign: 'text-bottom' }} />
+                              {` цены скрыты в ${member.hiddenCount}`}
+                            </>
+                          )}
                         </Typography>
                       </Box>
                     }
@@ -2422,8 +2427,13 @@ onBack: goBack,
                           />
                         }
                         label={
-                          <Typography variant="caption" color="text.secondary">
-                            🙈 не показывать цены
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+                          >
+                            <VisibilityOffIcon sx={{ fontSize: 14 }} />
+                            не показывать цены
                           </Typography>
                         }
                       />

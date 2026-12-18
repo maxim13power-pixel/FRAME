@@ -11,6 +11,7 @@ import {
   Divider,
 } from '@mui/material';
 import HomeWorkIcon from '@mui/icons-material/HomeWork';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getInviteInfo, getInviteStatus, acceptInvite } from '../services/inviteService';
@@ -234,8 +235,13 @@ const AcceptInvite: React.FC = () => {
                 />
               </Stack>
               {info.hidePrices && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                  🙈 Цены будут скрыты для вас — вы увидите объёмы и прогресс работ.
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}
+                >
+                  <VisibilityOffIcon sx={{ fontSize: 16 }} />
+                  Цены будут скрыты для вас — вы увидите объёмы и прогресс работ.
                 </Typography>
               )}
             </Box>

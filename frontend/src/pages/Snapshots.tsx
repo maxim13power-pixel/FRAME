@@ -10,6 +10,7 @@ import {
   useMediaQuery, useTheme,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import HistoryIcon from '@mui/icons-material/History';
 import { useMobileHeader } from '../contexts/MobileHeaderContext';
 import SectionIntro from '../components/SectionIntro';
@@ -178,7 +179,13 @@ const Snapshots: React.FC = () => {
                 {row.projectName ? `📁 ${row.projectName}` : '🏗 весь объект'}
                 {' · '}
                 {ROLE_LABELS[row.role] ?? row.role}
-                {row.hidePrices ? ' · 🙈 без цен' : ''}
+                {row.hidePrices && (
+                  <>
+                    {' · '}
+                    <VisibilityOffIcon sx={{ fontSize: 14, verticalAlign: 'text-bottom' }} />
+                    {' без цен'}
+                  </>
+                )}
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {summaryLine(row)}

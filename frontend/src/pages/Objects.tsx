@@ -2742,7 +2742,12 @@ trailing: headerTrailing,
                             <Chip size="small" color="error" label="🔒 Доступ отозван" sx={{ height: 22, fontSize: '0.72rem' }} />
                           )}
                           {objectGrant.hidePrices && !objectGrant.revokedAt && (
-                            <Chip size="small" label="🙈 цены скрыты" sx={{ height: 22, fontSize: '0.72rem' }} />
+                            <Chip
+                              size="small"
+                              icon={<VisibilityOffIcon />}
+                              label="цены скрыты"
+                              sx={{ height: 22, fontSize: '0.72rem' }}
+                            />
                           )}
                           {canManage && !objectGrant.revokedAt ? (
                             <>
@@ -2788,7 +2793,12 @@ trailing: headerTrailing,
                                 <Chip size="small" color="error" label="🔒 Доступ отозван" sx={{ height: 22, fontSize: '0.72rem' }} />
                               )}
                               {g.hidePrices && !g.revokedAt && (
-                                <Chip size="small" label="🙈 цены скрыты" sx={{ height: 22, fontSize: '0.72rem' }} />
+                                <Chip
+                                  size="small"
+                                  icon={<VisibilityOffIcon />}
+                                  label="цены скрыты"
+                                  sx={{ height: 22, fontSize: '0.72rem' }}
+                                />
                               )}
                               {canManage && !g.revokedAt ? (
                                 <Select
@@ -2963,7 +2973,13 @@ trailing: headerTrailing,
                             <Typography variant="caption" sx={{ flexGrow: 1 }} noWrap>
                               {roleLabel(link.role)}
                               {link.project ? ` • проект: ${link.project.name}` : ''}
-                              {link.hidePrices ? ' • 🙈 без цен' : ''}
+                              {link.hidePrices && (
+                                <>
+                                  {' • '}
+                                  <VisibilityOffIcon sx={{ fontSize: 14, verticalAlign: 'text-bottom' }} />
+                                  {' без цен'}
+                                </>
+                              )}
                               {link.canCreateProjects ? ' • 🏗 может создавать проекты' : ''}
                               {' • '}использований: {link.usesCount}
                               {link.maxUses ? `/${link.maxUses}` : ''}
@@ -3189,7 +3205,15 @@ trailing: headerTrailing,
                                     }
                                   />
                                 }
-                                label={<Typography variant="body2">🙈 цены скрыты</Typography>}
+                                label={
+                                  <Typography
+                                    variant="body2"
+                                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+                                  >
+                                    <VisibilityOffIcon sx={{ fontSize: 16 }} />
+                                    цены скрыты
+                                  </Typography>
+                                }
                               />
                               {g.projectId == null && role === 'FOREMAN' && (
                                 <FormControlLabel

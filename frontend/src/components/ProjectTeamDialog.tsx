@@ -656,7 +656,14 @@ const ProjectTeamDialog: React.FC<ProjectTeamDialogProps> = ({
                           noWrap
                         >
                           {ROLE_LABEL[link.role]}
-                          {link.hidePrices ? ' • 🙈 без цен' : ''} •
+                          {link.hidePrices && (
+                            <>
+                              {' • '}
+                              <VisibilityOffIcon sx={{ fontSize: 14, verticalAlign: 'text-bottom' }} />
+                              {' без цен'}
+                            </>
+                          )}
+                          {' • '}
                           использований: {link.usesCount}
                           {link.maxUses ? `/${link.maxUses}` : ''}
                           {/* ⭐ №349: срок — только время (ссылка живёт 2 часа) */}
@@ -876,7 +883,15 @@ const ProjectTeamDialog: React.FC<ProjectTeamDialogProps> = ({
                               }
                             />
                           }
-                          label={<Typography variant="body1">🙈 цены скрыты</Typography>}
+                          label={
+                            <Typography
+                              variant="body1"
+                              sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+                            >
+                              <VisibilityOffIcon sx={{ fontSize: 18 }} />
+                              цены скрыты
+                            </Typography>
+                          }
                         />
                       </Stack>
                     )}
