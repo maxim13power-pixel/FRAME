@@ -1,5 +1,5 @@
 // backend/src/users/users.controller.ts
-import { Body, Controller, Delete, Get, Patch, Req, UseGuards, ValidationPipe } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, Query, Req, UseGuards, ValidationPipe } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -33,7 +33,10 @@ export class UsersController {
   }
 
   @Delete('me')
-  deleteMe(@Req() req) {
-    return this.usersService.deleteMe(req.user.userId);
+  deleteMe(@Req() req, @Query('deleteSoloObjects') deleteSoloObjects?: string) {
+    // ⭐ №451: ?deleteSoloObjects=1 — удалить вместе с аккаунтом объекты, где он один админ
+    return this.usersService.deleteMe(req.user.userId, {
+      deleteSoloObjects: deleteSoloObjects === '1' || deleteSoloObjects === 'true',
+    });
   }
 }

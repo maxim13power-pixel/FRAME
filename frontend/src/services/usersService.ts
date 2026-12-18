@@ -41,8 +41,11 @@ export const exportMyData = async (): Promise<unknown> => {
 };
 
 // ⭐ №130 (152-ФЗ): удаление аккаунта
-export const deleteMyAccount = async (): Promise<void> => {
-  await api.delete('/users/me');
+// ⭐ №451: deleteSoloObjects=1 — удалить вместе с аккаунтом и объекты, где пользователь один админ
+export const deleteMyAccount = async (options?: { deleteSoloObjects?: boolean }): Promise<void> => {
+  await api.delete('/users/me', {
+    params: options?.deleteSoloObjects ? { deleteSoloObjects: 1 } : undefined,
+  });
 };
 
 

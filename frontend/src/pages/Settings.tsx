@@ -63,6 +63,9 @@ const goBack = useBackNavigation('/');
 
   const [selected, setSelected] = useState<string[]>(() => getBottomNavConfig());
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  // ⭐ №451: объекты, где пользователь — единственный админ с другими участниками
+  const [deleteBlocking, setDeleteBlocking] = useState<{ id: number; name: string }[]>([]);
+  const [deleteSoloObjects, setDeleteSoloObjects] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   // ⭐ №215: правка имени и смена пароля прямо из профиля
   const [nameDraft, setNameDraft] = useState('');
@@ -155,15 +158,35 @@ const goBack = useBackNavigation('/');
   };
 
   // ⭐ №130 (152-ФЗ): удалить аккаунт
-  const handleDeleteAccount = async () => {
+  // ⭐ №451: если сервер вернул 409 со списком объектов (единственный админ) — показываем их
+  // и предлагаем либо передать админку/удалить объект, либо удалить объекты вместе с аккаунтом.
+  const handleDeleteAccount = async (withObjects = false) => {
     try {
-      await deleteMyAccount();
+      await deleteMyAccount({ deleteSoloObjects: withObjects });
       logout();
       navigate('/login', { replace: true });
-    } catch {
-      notifyError('Не удалось удалить аккаунт');
+    } catch (err) {
+      const data = (err as { response?: { data?: { blocking?: unknown } } })?.response?.data;
+      const raw = data?.blocking;
+      const blocking = Array.isArray(raw)
+        ? raw.filter((o): o is { id: number; name: string } =>
+            Boolean(o) && typeof o === 'object' && typeof (o as { id?: unknown }).id === 'number')
+        : [];
+      if (blocking.length > 0) {
+        setDeleteBlocking(blocking);
+        setDeleteModalOpen(true);
+        notify('Сначала передайте админку или удалите эти объекты — либо отметьте «удалить вместе»');
+        return;
+      }
+      notifyError(getApiErrorMessage(err, 'Не удалось удалить аккаунт'));
       setDeleteModalOpen(false);
     }
+  };
+
+  const closeDeleteModal = () => {
+    setDeleteModalOpen(false);
+    setDeleteBlocking([]);
+    setDeleteSoloObjects(false);
   };
 
   // ⭐ №215: черновик имени подтягиваем из профиля
@@ -580,7 +603,11 @@ const goBack = useBackNavigation('/');
             variant="outlined"
             color="error"
             startIcon={<DeleteForeverIcon />}
-            onClick={() => setDeleteModalOpen(true)}
+            onClick={() => {
+              setDeleteBlocking([]);
+              setDeleteSoloObjects(false);
+              setDeleteModalOpen(true);
+            }}
             fullWidth
           >
             Удалить аккаунт
@@ -628,21 +655,67 @@ const goBack = useBackNavigation('/');
         </List>
       </Paper>
 
-      {/* Модалка подтверждения удаления аккаунта (№130) */}
-      <Modal open={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} disableRestoreFocus>
+      {/* Модалка подтверждения удаления аккаунта (№130, №451) */}
+      <Modal open={deleteModalOpen} onClose={closeDeleteModal} disableRestoreFocus>
         <Paper sx={{
           position: 'absolute', top: '50%', left: '50%',
           transform: 'translate(-50%, -50%)',
-          width: { xs: '90%', sm: 420 }, p: 4, borderRadius: 2,
+          width: { xs: '90%', sm: 460 }, p: 4, borderRadius: 2,
         }}>
           <Typography variant="h6" gutterBottom>Удалить аккаунт?</Typography>
           <Alert severity="error" sx={{ mb: 2 }}>
             Аккаунт будет обезличен, вход станет невозможен. Общие данные объектов
             (сметы, акты, склад) останутся у остальных участников — они им принадлежат.
           </Alert>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-            <Button variant="outlined" onClick={() => setDeleteModalOpen(false)}>Отмена</Button>
-            <Button variant="contained" color="error" onClick={handleDeleteAccount}>Удалить</Button>
+
+          {deleteBlocking.length > 0 && (
+            <>
+              <Alert severity="warning" sx={{ mb: 1.5 }}>
+                Вы единственный администратор этих объектов, а в них есть другие участники:
+              </Alert>
+              <Box component="ul" sx={{ m: 0, pl: 2.5, mb: 1.5 }}>
+                {deleteBlocking.map((obj) => (
+                  <Typography component="li" variant="body2" key={obj.id}>{obj.name}</Typography>
+                ))}
+              </Box>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                Передайте админку участнику или удалите объект в разделе «Объекты». Либо отметьте
+                вариант ниже — тогда эти объекты и их данные удалятся вместе с аккаунтом.
+              </Typography>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={deleteSoloObjects}
+                    onChange={(e) => setDeleteSoloObjects(e.target.checked)}
+                    color="error"
+                  />
+                }
+                label={<Typography variant="body2">Удалить эти объекты вместе с аккаунтом</Typography>}
+                sx={{ mb: 0.5 }}
+              />
+              <Button
+                size="small"
+                variant="text"
+                onClick={() => {
+                  closeDeleteModal();
+                  navigate('/objects');
+                }}
+                sx={{ textTransform: 'none', px: 0 }}
+              >
+                Перейти к объектам
+              </Button>
+            </>
+          )}
+
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 2 }}>
+            <Button variant="outlined" onClick={closeDeleteModal}>Отмена</Button>
+            <Button
+              variant="contained"
+              color="error"
+              onClick={() => void handleDeleteAccount(deleteSoloObjects && deleteBlocking.length > 0)}
+            >
+              {deleteBlocking.length > 0 && deleteSoloObjects ? 'Удалить всё' : 'Удалить'}
+            </Button>
           </Box>
         </Paper>
       </Modal>

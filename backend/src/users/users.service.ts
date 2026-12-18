@@ -249,7 +249,7 @@ export class UsersService {
   //  • участие в объектах удаляется;
   //  • авторство в отчётах/складе/выходах обнуляется (createdBy = NULL);
   //  • объекты/проекты/материалы остаются у остальных участников.
-  async deleteMe(userId: number) {
+  async deleteMe(userId: number, options: { deleteSoloObjects?: boolean } = {}) {
     // ⭐ №364: нельзя оставить объект без администратора. Если пользователь —
     // единственный активный CUSTOMER объекта с другими участниками, удаление
     // аккаунта запрещаем: сначала пусть передаст админку. Личные демо-объекты
@@ -275,7 +275,7 @@ export class UsersService {
         },
       },
     });
-    const blocking: string[] = [];
+    const blocking: { id: number; name: string }[] = [];
     const demosToDelete: number[] = [];
     for (const obj of myObjects) {
       const others = obj.accesses.filter((a) => a.userId !== userId);
@@ -287,19 +287,25 @@ export class UsersService {
         demosToDelete.push(obj.id);
         continue;
       }
-      blocking.push(obj.name);
+      blocking.push({ id: obj.id, name: obj.name });
     }
-    if (blocking.length > 0) {
+    // ⭐ №451: если владелец явно согласился («удалить вместе с объектами»), удаляем и их.
+    // Иначе отдаём структурный 409, чтобы фронт показал список объектов и предложил выбор.
+    if (blocking.length > 0 && options.deleteSoloObjects) {
+      blocking.forEach((obj) => demosToDelete.push(obj.id));
+    } else if (blocking.length > 0) {
       const list = blocking
         .slice(0, 3)
-        .map((name) => `«${name}»`)
+        .map((obj) => `«${obj.name}»`)
         .join(', ');
       const tail =
         blocking.length > 3 ? ` и ещё ${blocking.length - 3}` : '';
-      throw new ConflictException(
-        `Вы единственный администратор объекта ${list}${tail}. ` +
+      throw new ConflictException({
+        message:
+          `Вы единственный администратор объекта ${list}${tail}. ` +
           'Передайте админку другому участнику (или удалите объект), прежде чем удалять аккаунт.',
-      );
+        blocking,
+      });
     }
 
     const anonPassword = await bcrypt.hash(randomUUID(), 10);
