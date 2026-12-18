@@ -7795,6 +7795,51 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
+## ⭐ №457 — АДМИНКА /admin (MVP) (18.12.2026)
+
+ЦЕЛЬ: «пульт» — сколько пользователей, регистрации по дням, активность, тарифы, ручная выдача плана.
+Роль `ADMIN` в схеме была, UI и эндпоинтов не было.
+
+ЧТО СДЕЛАНО:
+1. **Бэкенд** (`backend/src/admin/`): `AdminGuard` после `JwtAuthGuard` читает **свежую роль из БД**
+   (нет сессии → 401, не ADMIN → 403; роль в JWT устаревает, поэтому назначение/снятие админа
+   действует сразу). `GET /admin/stats` — пользователи (всего, новые за 7/30 дней), объекты, проекты,
+   строки смет, фиксации, фото, действующие тарифы по планам (правила как в
+   `BillingService.resolvePlanCode`: истёк срок / `CANCELED` → FREE; пользователи без строки
+   подписки — FREE). `GET /admin/users?search=&page=` — страница по 20: email, имя, дата регистрации,
+   тариф (со сроком/grandfather), число объектов (владелец, `CUSTOMER`), последняя активность
+   (max из фиксаций/аудита/фото); `password`, `tokenVersion`, `phone` не отдаются.
+   `POST /admin/users/:id/tariff` — `{ code, months }` (платный требует 1…60 мес., FREE снимает срок
+   и grandfather), upsert `Subscription` (`source=MANUAL`), запись в `AuditLog`
+   (`entity=subscription`, `action=tariff_change`, снимки до/после), 404 на неизвестного, 400 на
+   срок вне диапазона.
+2. **Первый админ**: `backend/scripts/make-admin.js` — `cd backend; npm run admin:grant -- user@example.com`
+   (идемпотентно; проверено: FOREMAN → ADMIN, повторный запуск — «уже администратор»).
+3. **Фронтенд**: `services/adminService.ts`, `pages/Admin.tsx` (lazy, маршрут `/admin` внутри
+   `ProtectedRoute`), пункт меню «Админка» только при `user.role === 'ADMIN'` (десктоп-сайдбар,
+   свёрнутый rail, мобильное меню). Карточки метрик и действующих тарифов, поиск с пагинацией,
+   таблица на десктопе, карточки на мобилке, диалог «Выдать тариф» (тариф + срок, тост, обновление).
+4. **Тесты**: `admin.guard.spec.ts` (401 без сессии / нет в БД, 403 не-админ и устаревшая роль в
+   токене, ADMIN проходит), `admin.service.spec.ts` (stats с истёкшими/CANCELED/grandfather/без
+   подписки, список без ПДн и пагинация, выдача тарифа + AuditLog, 400/404).
+
+ПРОВЕРКИ: `npx tsc --noEmit` backend 0 и frontend 0; eslint изменённых файлов 0; Jest **61 сьют /
+649 тестов** (было 59/632, +17 тестов `src/admin`); `npx vite build` 34,8 с (`index-BTMXLRwG.js`,
+чанк `Admin-D73wNNPK.js` 10,0 кБ). Живая проверка на локальном бэкенде `:3101` (тестовые
+`*@local.test`, после уборка `left 0`): `/admin/stats` без токена → 401, FOREMAN → 403, ADMIN → 200
+(6 пользователей, 4 объекта, 18 проектов, 484 строки, 15 фиксаций, 20 фото; тарифы 3/0/3);
+`GET /admin/users?search=live-` → 2 записи, ключи только `id,email,fullName,role,createdAt,plan,objectsCount,lastActivity`;
+`POST /admin/users/:id/tariff {FOREMAN,1}` → срок через месяц, в БД `subscriptions.source=MANUAL` и
+`audit_logs action=tariff_change`; `months=0` → 400.
+
+ДЕПЛОЙ: `5c382b2` → Amvera `-App all -Fast` (be `63ec805`, fe `4668809`). Прод: `/health` 200,
+`api.frame-app.ru/admin/stats` без токена → **401**, `frame-app.ru` отдаёт `index-BTMXLRwG.js`
+(Last-Modified 18.12 14:14 UTC), чанк `/assets/Admin-D73wNNPK.js` → 200 (`application/javascript`).
+
+НЕ ПРОВЕРЕНО: вход владельца в `/admin` глазами (пункт меню только у ADMIN, таблица/карточки,
+диалог выдачи тарифа на телефоне); назначение первого админа на проде скриптом.
+
+
 ## ⭐ №456 — ОДОБРЕННАЯ ЗАЯВКА ПОДХВАТЫВАЕТСЯ БЕЗ ПЕРЕЗАГРУЗКИ (18.12.2026)
 
 ФИДБЕК ВЛАДЕЛЬЦА (со стороны одобренного): пока не перезагрузишь страницу, «Сохранить» снова

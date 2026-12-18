@@ -1029,6 +1029,17 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §279 — **админка /admin (MVP) (№457, 18.12.2026)**: модуль `backend/src/admin/` — `AdminGuard`
+  (роль ADMIN читается из БД, 401/403), `GET /admin/stats` (пользователи всего/7/30 дней, объекты,
+  проекты, строки, фиксации, фото, действующие тарифы по планам), `GET /admin/users?search=&page=`
+  (email, имя, дата, тариф, объекты, активность; без паролей/токенов/телефона),
+  `POST /admin/users/:id/tariff` (`code` + `months`, upsert `Subscription`, `AuditLog`
+  `subscription/tariff_change`). Первый админ: `cd backend; npm run admin:grant -- user@example.com`
+  (`scripts/make-admin.js`). Фронт: lazy `/admin` внутри `ProtectedRoute`, пункт «Админка» только при
+  `user.role === 'ADMIN'`, карточки метрик, таблица/карточки на мобилке, диалог «Выдать тариф».
+  Тесты +2 сьюта/17 (guard 401/403, stats, список без ПДн, тариф + аудит), Jest 61/649, tsc 0,
+  eslint 0, build 34,8 с (`index-BTMXLRwG.js`, `Admin-D73wNNPK.js`), деплой `5c382b2` (be `63ec805`,
+  fe `4668809`): прод `/admin/stats` без токена → 401, чанк Admin → 200.
 - §278 — **одобренная заявка без перезагрузки (№456, 18.12.2026)**: права и статус заявки читались только
   при монтировании — после одобрения «Сохранить» снова показывал модалку до F5. `loadObject` вынесен на
   уровень компонента и возвращает объект, добавлен `syncAccess()` (объект + «моя» заявка), `useRefreshOnFocus`
