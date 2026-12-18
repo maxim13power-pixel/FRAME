@@ -3024,7 +3024,16 @@ onClose={() => setFilterAnchorEl(null)}
           // экрана, горизонтально прокручивается страница, а шапка едет вместе с колонками.
           // ⭐ №449: фон задаём явно, иначе сквозь строки просвечивает фон оболочки
           // (смета выглядела «залитой» синим вместо белой карточки).
-          sx={{ mb: 2, overflow: 'visible', bgcolor: 'background.paper' }}
+          // ⭐ №450: карточка тянется по ширине ТАБЛИЦЫ (а не вьюпорта) — раньше таблица
+          // (minWidth 1500) выходила за белую Paper, и справа сквозь неё был виден фон
+          // страницы: получалась «граница» ровно под концом линии шапки.
+          sx={{
+            mb: 2,
+            overflow: 'visible',
+            bgcolor: 'background.paper',
+            width: 'max-content',
+            minWidth: '100%',
+          }}
         >
           <Table sx={{ minWidth: 1500, bgcolor: 'background.paper', ...(dragSelecting ? { userSelect: 'none' } : {}) }}>
 <TableHead ref={tableHeadRef} sx={{ bgcolor: '#e3f2fd', '& th': { bgcolor: '#e3f2fd' } }}>
