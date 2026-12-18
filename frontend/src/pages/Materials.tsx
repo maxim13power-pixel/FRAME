@@ -3027,15 +3027,17 @@ onClose={() => setFilterAnchorEl(null)}
           // ⭐ №450: карточка тянется по ширине ТАБЛИЦЫ (а не вьюпорта) — раньше таблица
           // (minWidth 1500) выходила за белую Paper, и справа сквозь неё был виден фон
           // страницы: получалась «граница» ровно под концом линии шапки.
+          // ⭐ №452: max-content раздувал таблицу до «естественной» ширины (без переносов)
+          // и она уезжала за экран даже на фулскрине. Теперь ширина = max(область, 1500px):
+          // на широком экране колонки тянутся на всю область, на узком — ровно 1500 с прокруткой.
           sx={{
             mb: 2,
             overflow: 'visible',
             bgcolor: 'background.paper',
-            width: 'max-content',
-            minWidth: '100%',
+            width: 'max(100%, 1500px)',
           }}
         >
-          <Table sx={{ minWidth: 1500, bgcolor: 'background.paper', ...(dragSelecting ? { userSelect: 'none' } : {}) }}>
+          <Table sx={{ width: '100%', minWidth: 1500, bgcolor: 'background.paper', ...(dragSelecting ? { userSelect: 'none' } : {}) }}>
 <TableHead ref={tableHeadRef} sx={{ bgcolor: '#e3f2fd', '& th': { bgcolor: '#e3f2fd' } }}>
 <TableRow>
 <TableCell rowSpan={2} sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
