@@ -363,19 +363,37 @@ const [currentObject, setCurrentObject] = useState<ObjectData | null>(null);
     };
     loadProjects();
   }, [token, objectId]);
-// Загружаем данные объекта для валидации дат
-useEffect(() => {
-  if (!token || !objectId) return;
+  // Загружаем данные объекта (нужно и валидации дат, и обновлению прав после одобрения заявки)
   const loadObject = async () => {
+    if (!token || !objectId) return null;
     try {
       const obj = await fetchObjectById(parseInt(objectId));
       setCurrentObject(obj);
+      return obj;
     } catch {
       console.error('Не удалось загрузить объект');
+      return null;
     }
   };
-  loadObject();
-}, [token, objectId]);
+
+  useEffect(() => {
+    void loadObject();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, objectId]);
+
+// ⭐ №456: открыли модалку заявки — проверяем, не одобрили ли её уже (без перезагрузки страницы)
+useEffect(() => {
+  if (!requestModalOpen) return;
+  void (async () => {
+    const obj = await syncAccess();
+    if (obj?.canCreateProjects) {
+      setRequestModalOpen(false);
+      notify('Право создавать проекты уже выдано — можно создавать', 'success');
+      handleOpenAddModal();
+    }
+  })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [requestModalOpen]);
 
 // ⭐ №178: есть ли уже отправленная заявка на право создавать проекты
 useEffect(() => {
@@ -389,6 +407,23 @@ useEffect(() => {
     })
     .catch(() => setMyAccessRequest(null));
 }, [token, objectId, canCreateProjects, currentObject]);
+
+// ⭐ №456: обновить права и статус заявки без перезагрузки (после одобрения админом)
+const syncAccess = async () => {
+  if (!token || !objectId) return null;
+  const obj = await loadObject();
+  try {
+    const rows = await fetchMyAccessRequests();
+    const pending =
+      rows.find(
+        (r) => r.objectId === parseInt(objectId) && r.status === 'PENDING',
+      ) ?? null;
+    setMyAccessRequest(pending);
+  } catch {
+    // сеть/права — не критично, оставляем прежнее состояние
+  }
+  return obj;
+};
 
 // ⭐ №178: отправить заявку на право создавать проекты
 const handleSubmitAccessRequest = async () => {
@@ -1044,7 +1079,10 @@ const handleCopyProject = async () => {
 
   // ⭐ №305: прогресс на карточках обновляем при возврате в окно —
   // иначе фиксации прораба видны только после перезагрузки страницы.
-  useRefreshOnFocus(() => void reloadProjects(), { minIntervalMs: 10_000 });
+  useRefreshOnFocus(() => {
+  void reloadProjects();
+  void syncAccess();
+}, { minIntervalMs: 10_000 });
 
   // ⭐ №249: личный архив проекта (скрыт только у меня)
   const handleToggleProjectArchive = async (proj: ProjectData) => {
