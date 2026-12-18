@@ -20,6 +20,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import GroupsIcon from '@mui/icons-material/Groups';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'; // ⭐ №457
 import { Outlet,useNavigate, useLocation } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import BottomNav from '../components/BottomNav';
@@ -65,6 +66,12 @@ const SIDEBAR_HEADER_H = 64;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [bottomNavValue, setBottomNavValue] = useState('objects');
   const { user } = useAuth(); // ⭐ для иконки профиля в свёрнутом rail
+
+  // ⭐ №457: пункт «Админка» видит только глобальный администратор
+  const visibleMenuItems =
+    user?.role === 'ADMIN'
+      ? [...menuItems, { label: 'Админка', path: '/admin', icon: <AdminPanelSettingsIcon /> }]
+      : menuItems;
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -141,7 +148,7 @@ const SIDEBAR_HEADER_H = 64;
           <Divider />
           {/* Пункты меню */}
                  <List sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
-            {menuItems.map((item, index) => (
+            {visibleMenuItems.map((item, index) => (
               <ListItem key={item.path} disablePadding>
                 <ListItemButton onClick={() => handleNavigate(item.path)}>
                   <ListItemIcon sx={{ color: menuColors[index % menuColors.length] }}>
@@ -216,7 +223,7 @@ const SIDEBAR_HEADER_H = 64;
        <Divider sx={{ width: '70%', mb: 1.5 }} />
        {/* Иконки без подписей + tooltips */}
        <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        {menuItems.map((item) => {
+        {visibleMenuItems.map((item) => {
           const active = location.pathname === item.path || location.pathname.startsWith(item.path + '/');
           return (
             <Tooltip key={item.path} title={item.label} placement="right" arrow>

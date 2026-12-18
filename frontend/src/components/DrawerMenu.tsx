@@ -18,6 +18,7 @@ import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboard';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import GroupsIcon from '@mui/icons-material/Groups';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'; // ⭐ №457
 import Logo from './Logo';
 
 interface DrawerMenuProps {
@@ -43,6 +44,12 @@ const menuItems = [
 
 const DrawerMenu: React.FC<DrawerMenuProps> = ({ open, onClose, onNavigate }) => {
   const { user } = useAuth();
+
+  // ⭐ №457: пункт «Админка» видит только глобальный администратор
+  const visibleMenuItems =
+    user?.role === 'ADMIN'
+      ? [...menuItems, { label: 'Админка', path: '/admin', icon: <AdminPanelSettingsIcon /> }]
+      : menuItems;
 
   // ⭐ №184/№189: клик по профилю ведёт в «Настройки» (это «я»), а не в «Мою команду»
   const handleGoProfile = () => {
@@ -79,7 +86,7 @@ const DrawerMenu: React.FC<DrawerMenuProps> = ({ open, onClose, onNavigate }) =>
             '&::-webkit-scrollbar-thumb': { backgroundColor: 'rgba(0, 0, 0, 0.25)', borderRadius: 3 },
           }}
         >
-          {menuItems.map((item) => (
+          {visibleMenuItems.map((item) => (
             <ListItem key={item.path} disablePadding>
               <ListItemButton onClick={() => { onNavigate(item.path); onClose(); }} sx={{ py: 0.8 }}>
                 <ListItemIcon sx={{ color: '#1976d2' }}>

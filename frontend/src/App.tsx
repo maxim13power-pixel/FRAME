@@ -38,6 +38,7 @@ const Analytics = lazy(() => import('./pages/Analytics'));
 // ⭐ Отчёты временно скрыты
 // const Reports = lazy(() => import('./pages/Reports'));
 const Users = lazy(() => import('./pages/Users'));
+const Admin = lazy(() => import('./pages/Admin')); // ⭐ №457: админка (только ADMIN)
 const Settings = lazy(() => import('./pages/Settings'));
 const Snapshots = lazy(() => import('./pages/Snapshots')); // ⭐ №194: снимки доступа
 const CameraTest = lazy(() => import('./pages/CameraTest')); // ⭐ №431: диагностика камеры
@@ -120,6 +121,8 @@ const AppRoutes = () => {
         <Route path="analytics" element={<Analytics />} />
         {/* ⭐ Отчёты временно скрыты: <Route path="reports" element={<Reports />} /> */}
         <Route path="users" element={<Users />} />
+        {/* ⭐ №457: админка — доступ проверяет бэкенд (роль ADMIN) */}
+        <Route path="admin" element={<Admin />} />
         <Route path="settings" element={<Settings />} />
         {/* ⭐ №194: личные снимки доступа (только чтение) */}
         <Route path="snapshots" element={<Snapshots />} />

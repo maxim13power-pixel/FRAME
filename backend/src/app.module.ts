@@ -27,6 +27,7 @@ import { PriceListImportModule } from './price-list-import/price-list-import.mod
 import { AlertsModule } from './common/alerts/alerts.module'; // ⭐ №396: алерты в Telegram
 import { TelemetryModule } from './telemetry/telemetry.module'; // ⭐ №396: ошибки из браузера
 import { BillingModule } from './billing/billing.module'; // ⭐ №404: тарифы и лимиты
+import { AdminModule } from './admin/admin.module'; // ⭐ №457: админка MVP
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -58,6 +59,7 @@ import { BillingModule } from './billing/billing.module'; // ⭐ №404: тар�
     AlertsModule, // ⭐ №396: алерты в Telegram (глобальный, без БД)
     TelemetryModule, // ⭐ №396: приём ошибок из браузера
     BillingModule, // ⭐ №404: тарифы и лимиты (этап 0 — чтение)
+    AdminModule, // ⭐ №457: админка MVP (только ADMIN)
   ],
   controllers: [AppController],
   providers: [AppService],

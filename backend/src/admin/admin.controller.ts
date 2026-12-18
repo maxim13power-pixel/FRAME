@@ -1,0 +1,47 @@
+// backend/src/admin/admin.controller.ts
+// ⭐ №457: админка MVP. Все эндпоинты — только для глобальной роли ADMIN.
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  ValidationPipe,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from './admin.guard';
+import { AdminService } from './admin.service';
+import { SetTariffDto } from './dto/set-tariff.dto';
+
+@Controller('admin')
+@UseGuards(JwtAuthGuard, AdminGuard)
+export class AdminController {
+  constructor(private readonly admin: AdminService) {}
+
+  /** GET /admin/stats — сколько пользователей, регистрации за 7/30 дней, активность, тарифы */
+  @Get('stats')
+  stats() {
+    return this.admin.getStats();
+  }
+
+  /** GET /admin/users?search=&page= — пользователи (без паролей и токенов) */
+  @Get('users')
+  users(@Query('search') search?: string, @Query('page') page?: string) {
+    return this.admin.listUsers({ search, page });
+  }
+
+  /** POST /admin/users/:id/tariff — ручная выдача тарифа (code + срок) */
+  @Post('users/:id/tariff')
+  setTariff(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: SetTariffDto,
+    @Req() req: { user: { userId: number } },
+  ) {
+    return this.admin.setUserTariff(id, dto, req.user.userId);
+  }
+}
