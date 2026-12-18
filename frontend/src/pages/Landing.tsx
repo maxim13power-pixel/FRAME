@@ -16,7 +16,6 @@ import {
   ScreensSection,
 } from '../landing/LandingSections';
 import LandingFooter from '../landing/LandingFooter';
-import StickyCta from '../landing/StickyCta';
 
 const Landing = () => {
   useLandingMeta();
@@ -41,7 +40,6 @@ const Landing = () => {
       </Box>
 
       <LandingFooter />
-      <StickyCta />
     </Box>
   );
 };

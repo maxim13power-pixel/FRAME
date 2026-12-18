@@ -1037,11 +1037,6 @@
   font-size: 13px;
 }
 
-/* ── Липкая CTA ─────────────────────────────────────────── */
-.fl-sticky-cta {
-  display: none;
-}
-
 .fl-landing a:focus-visible,
 .fl-landing button:focus-visible {
   outline: 2px solid var(--fl-primary);
@@ -1134,25 +1129,6 @@
   .fl-final-inner {
     grid-template-columns: 1fr;
     align-items: start;
-  }
-  .fl-landing {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
-  }
-  .fl-sticky-cta {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 80;
-    display: block;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--fl-line);
-    background: var(--fl-bg-alt);
-  }
-  .fl-sticky-cta .MuiButton-root {
-    width: 100%;
-    min-height: 52px;
-    font-size: 15px;
   }
 }
 
