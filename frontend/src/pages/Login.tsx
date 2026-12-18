@@ -213,6 +213,28 @@ const Login: React.FC = () => {
         </Typography>
         {/* Форма */}
         <Box component="form" noValidate width="100%" onKeyDown={handleKeyDown}>
+          {/* ⭐ №440: вход через Яндекс — сверху, чтобы кнопка была видна без скролла
+              на невысоких экранах; текст без склонения («с Яндекс»). */}
+          <Button
+            type="button"
+            fullWidth
+            variant="outlined"
+            onClick={() => {
+              window.location.href = `${API_URL}/auth/oauth/yandex/start`;
+            }}
+            sx={{
+              py: 1.2,
+              borderRadius: 2,
+              textTransform: 'none',
+              fontWeight: 'bold',
+              borderColor: '#fc3f1d',
+              color: '#fc3f1d',
+              '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
+            }}
+          >
+            Войти с Яндекс
+          </Button>
+          <Divider sx={{ my: 2 }}>или</Divider>
           {/* ⭐ Шаг 68: поля в Stack с единым шагом 16px, как в Register (было margin="normal" = 32px между полями) */}
           <Stack spacing={2}>
             <TextField
@@ -382,27 +404,6 @@ const Login: React.FC = () => {
             }}
           >
             {loading ? 'Входим...' : 'Войти'}
-          </Button>
-          {/* ⭐ №419: вход через Яндекс ID (тот же экран, внешняя авторизация) */}
-          <Divider sx={{ my: 2 }}>или</Divider>
-          <Button
-            type="button"
-            fullWidth
-            variant="outlined"
-            onClick={() => {
-              window.location.href = `${API_URL}/auth/oauth/yandex/start`;
-            }}
-            sx={{
-              py: 1.2,
-              borderRadius: 2,
-              textTransform: 'none',
-              fontWeight: 'bold',
-              borderColor: '#fc3f1d',
-              color: '#fc3f1d',
-              '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
-            }}
-          >
-            Войти с Яндексом
           </Button>
         </Box>
       </Paper>

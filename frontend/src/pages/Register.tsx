@@ -35,12 +35,48 @@ const fieldSx = {
   },
 };
 
+// ⭐ №439: черновик регистрации. Раньше клик по «условиям/политике» уводил на другую
+// страницу SPA и возвращался с пустой формой — человек вводил всё заново. Теперь
+// документы открываются в новой вкладке, а введённое имя/e-mail/согласие ещё и
+// сохраняются в sessionStorage (пароль намеренно НЕ сохраняем).
+const REGISTER_DRAFT_KEY = 'frame:register:draft';
+
+interface RegisterDraft {
+  fullName: string;
+  email: string;
+  consent: boolean;
+}
+
+const readRegisterDraft = (): RegisterDraft | null => {
+  try {
+    const raw = sessionStorage.getItem(REGISTER_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RegisterDraft>;
+    return {
+      fullName: typeof parsed.fullName === 'string' ? parsed.fullName : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      consent: Boolean(parsed.consent),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const clearRegisterDraft = () => {
+  try {
+    sessionStorage.removeItem(REGISTER_DRAFT_KEY);
+  } catch {
+    // приватный режим — не критично
+  }
+};
+
 const Register: React.FC = () => {
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const draft = readRegisterDraft();
+  const [fullName, setFullName] = useState(draft?.fullName ?? '');
+  const [email, setEmail] = useState(draft?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [consent, setConsent] = useState(false); // ⭐ 152-ФЗ: согласие обязательно
+  const [consent, setConsent] = useState(draft?.consent ?? false); // ⭐ 152-ФЗ: согласие обязательно
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -57,6 +93,18 @@ const Register: React.FC = () => {
 
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  // ⭐ №439: сохраняем черновик при вводе (пароль намеренно не сохраняем)
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        REGISTER_DRAFT_KEY,
+        JSON.stringify({ fullName, email, consent }),
+      );
+    } catch {
+      // приватный режим — не критично
+    }
+  }, [fullName, email, consent]);
 
   // ⭐ Таймер «Отправить код повторно» (60 секунд)
   useEffect(() => {
@@ -155,6 +203,8 @@ const Register: React.FC = () => {
       });
       // ⭐ Успех → авторизация (редирект делает App.tsx через защиту маршрута)
       login(response.data.user, response.data.sessionExpiresAt);
+      // ⭐ №439: аккаунт создан — черновик больше не нужен
+      clearRegisterDraft();
       // ⭐ №210: уводим со страницы регистрации явно, как в Login.tsx.
       // Иначе при неудачном ре-рендере человек остаётся на форме, жмёт
       // «Подтвердить» ещё раз — и получает 400 «код уже использован»,
@@ -233,6 +283,27 @@ const Register: React.FC = () => {
 
         {step === 'email' ? (
           <Box component="form" noValidate width="100%" onSubmit={handleRequestCode}>
+            {/* ⭐ №440: Яндекс — сверху (кнопка видна без скролла), текст без склонения */}
+            <Button
+              type="button"
+              fullWidth
+              variant="outlined"
+              sx={{
+                py: 1.2,
+                borderRadius: 2,
+                textTransform: 'none',
+                fontWeight: 'bold',
+                borderColor: '#fc3f1d',
+                color: '#fc3f1d',
+                '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
+              }}
+              onClick={() => {
+                window.location.href = `${API_URL}/auth/oauth/yandex/start`;
+              }}
+            >
+              Продолжить с Яндекс
+            </Button>
+            <Divider sx={{ my: 2 }}>или</Divider>
             <Stack spacing={2}>
               <TextField
                 fullWidth
@@ -288,11 +359,21 @@ const Register: React.FC = () => {
               label={
                 <Typography variant="body2" sx={{ fontSize: '0.88rem' }}>
                   Я согласен с{' '}
-                  <Link component="button" type="button" onClick={() => navigate('/terms')} sx={{ color: '#1976d2', fontSize: '0.88rem' }}>
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{ color: '#1976d2', fontSize: '0.88rem' }}
+                  >
                     условиями обслуживания
                   </Link>{' '}
                   и{' '}
-                  <Link component="button" type="button" onClick={() => navigate('/privacy')} sx={{ color: '#1976d2', fontSize: '0.88rem' }}>
+                  <Link
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{ color: '#1976d2', fontSize: '0.88rem' }}
+                  >
                     политикой конфиденциальности
                   </Link>
                 </Typography>
@@ -322,27 +403,6 @@ const Register: React.FC = () => {
               }}
             >
               {loading ? 'Отправляем код...' : 'Отправить код'}
-            </Button>
-            {/* ⭐ №419: регистрация/вход одним кликом через Яндекс ID */}
-            <Divider sx={{ my: 2 }}>или</Divider>
-            <Button
-              type="button"
-              fullWidth
-              variant="outlined"
-              sx={{
-                py: 1.2,
-                borderRadius: 2,
-                textTransform: 'none',
-                fontWeight: 'bold',
-                borderColor: '#fc3f1d',
-                color: '#fc3f1d',
-                '&:hover': { borderColor: '#e0350f', bgcolor: 'rgba(252,63,29,0.06)' },
-              }}
-              onClick={() => {
-                window.location.href = `${API_URL}/auth/oauth/yandex/start`;
-              }}
-            >
-              Продолжить с Яндексом
             </Button>
           </Box>
         ) : (
