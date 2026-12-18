@@ -1,0 +1,33 @@
+/* FRAME landing — дизайн-токены. Основа: тема приложения (#1976d2, #04164b, #f0f4fa/#f5f9ff). */
+:root {
+  --ink: #04164b;
+  --ink-2: #16305f;
+  --ink-3: #2a426d;
+  --primary: #1976d2;
+  --primary-hover: #125ca6;
+  --primary-ink: #125ca6;
+  --primary-soft: #e8f2fc;
+  --primary-line: #b9d5f2;
+
+  --bg: #f0f4fa;
+  --bg-alt: #f5f9ff;
+  --surface: #ffffff;
+  --line: #d7e2f0;
+  --line-soft: #e7eef7;
+  --muted: #50617a;
+  --muted-2: #52627a;
+
+  --warning: #a9560b;
+  --warning-soft: #fdf1e5;
+
+  --font: "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --container: 1200px;
+  --section: clamp(56px, 8vw, 112px);
+  --header-h: 72px;
+
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+}

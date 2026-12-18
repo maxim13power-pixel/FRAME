@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Направление А · Смета — FRAME</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="landing.css">
+  <style>
+    .hero {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-height: calc(100vh - var(--header-h));
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 0 46%;
+      background-image:
+        linear-gradient(rgb(25 118 210 / 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(25 118 210 / 0.055) 1px, transparent 1px);
+      background-size: 40px 40px;
+      mask-image: linear-gradient(90deg, transparent, #000 34%);
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%);
+      pointer-events: none;
+    }
+    .hero > .container {
+      position: relative;
+      z-index: 1;
+      padding-top: clamp(32px, 4.6vw, 56px);
+      padding-bottom: clamp(38px, 4.8vw, 60px);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: clamp(28px, 4.4vw, 56px);
+      align-items: center;
+    }
+    .hero-copy { max-width: 620px; }
+    h1 {
+      margin-top: 18px;
+      color: var(--ink);
+      font-size: clamp(38px, 4.55vw, 58px);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.037em;
+      text-wrap: balance;
+    }
+    h1 .accent { color: var(--primary); }
+
+    .hero-visual {
+      position: relative;
+      justify-self: end;
+      width: 100%;
+      max-width: 552px;
+      padding: 16px 18px 20px;
+    }
+    .hero-visual::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 64%;
+      height: 70%;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-line);
+      border-radius: var(--radius);
+      z-index: -1;
+    }
+    .sheet {
+      position: relative;
+      overflow: hidden;
+      background: var(--surface);
+      border: 1px solid #cbd9eb;
+      border-radius: var(--radius);
+    }
+    .sheet::before {
+      content: "";
+      display: block;
+      height: 4px;
+      background: var(--primary);
+    }
+    .sheet-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 19px 22px 18px;
+    }
+    .sheet-kicker {
+      color: var(--primary-ink);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .sheet-title {
+      margin-top: 5px;
+      color: var(--ink);
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    .sheet-tag {
+      display: inline-flex;
+      align-items: center;
+      min-height: 26px;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .sheet-summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.9fr;
+      background: var(--bg-alt);
+      border-top: 1px solid var(--line-soft);
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .sheet-summary > div {
+      padding: 15px 22px 16px;
+      border-right: 1px solid var(--line-soft);
+    }
+    .sheet-summary > div:last-child { border-right: 0; }
+    .summary-label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .summary-value {
+      display: block;
+      margin-top: 3px;
+      color: var(--ink);
+      font-size: clamp(18px, 1.65vw, 22px);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .summary-value.fact { color: var(--primary); }
+    .summary-progress {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .progress-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .progress-line .summary-value { margin-top: 0; }
+    .progress-line small {
+      color: var(--muted-2);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .bar {
+      height: 5px;
+      margin-top: 10px;
+      overflow: hidden;
+      border-radius: 2px;
+      background: #dce8f6;
+    }
+    .bar > i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--primary);
+    }
+    .table { padding: 0 22px; }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) 72px 72px 92px;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .row:last-child { border-bottom: 0; }
+    .row-head {
+      min-height: 38px;
+      color: var(--muted-2);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+    }
+    .cell-name {
+      min-width: 0;
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .cell-plan, .cell-fact {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .cell-fact { color: var(--ink-2); }
+    .cell-progress {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .mini-bar {
+      width: 42px;
+      height: 4px;
+      overflow: hidden;
+      border-radius: 2px;
+      background: #e3edf8;
+    }
+    .mini-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+    .cell-progress.is-zero { color: var(--muted-2); }
+    .cell-progress.is-zero .mini-bar i { background: #c4d2e2; }
+    .mobile-values { display: none; }
+    .sheet-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 22px 13px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted-2);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .sheet-foot strong { color: var(--ink-2); font-weight: 600; }
+
+    @media (max-width: 1040px) {
+      .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 34px; }
+      .sheet-head, .table, .sheet-foot { padding-left: 16px; padding-right: 16px; }
+      .sheet-summary > div { padding-left: 16px; padding-right: 16px; }
+      .row { grid-template-columns: minmax(0, 1.5fr) 58px 58px 74px; }
+    }
+    @media (max-width: 860px) {
+      .hero { min-height: auto; }
+      .hero::before { inset: 44% 0 0 0; mask-image: linear-gradient(180deg, transparent, #000 38%); -webkit-mask-image: linear-gradient(180deg, transparent, #000 38%); }
+      .hero > .container { padding-top: 34px; padding-bottom: 48px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 30px; }
+      .hero-copy { max-width: none; }
+      .hero-visual { justify-self: stretch; max-width: 620px; margin: 0 auto; padding: 0 14px 10px 0; }
+      .hero-visual::before { right: 0; width: 55%; height: 62%; }
+      h1 { max-width: 620px; font-size: clamp(38px, 7.5vw, 54px); }
+      .lead { max-width: 600px; }
+    }
+    @media (max-width: 700px) {
+      .hero > .container { padding-top: 26px; padding-bottom: 90px; }
+      h1 { margin-top: 15px; font-size: clamp(35px, 10.6vw, 42px); line-height: 1.1; letter-spacing: -0.03em; }
+      h1 br { display: none; }
+      .lead { margin-top: 14px; font-size: 16px; line-height: 1.55; }
+      .checks { margin-top: 20px; gap: 7px; }
+      .checks li { font-size: 13.5px; }
+      .hero-actions { margin-top: 22px; }
+      .price-hint { margin-top: 14px; font-size: 12px; }
+      .hero-visual { padding-right: 9px; }
+      .hero-visual::before { display: none; }
+      .sheet-head { padding-top: 16px; padding-bottom: 14px; }
+      .sheet-title { font-size: 17px; }
+      .sheet-tag { display: none; }
+      .sheet-summary { grid-template-columns: 1fr 1fr; }
+      .sheet-summary > div { padding-top: 12px; padding-bottom: 12px; }
+      .sheet-summary > div:nth-child(2) { border-right: 0; }
+      .sheet-summary > div:nth-child(3) { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); }
+      .summary-value { font-size: 19px; }
+      .table { padding-left: 16px; padding-right: 16px; }
+      .row { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; gap: 12px; }
+      .row-head { display: none; }
+      .cell-plan, .cell-fact { display: none; }
+      .mobile-values { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+      .cell-name { font-size: 13px; }
+      .cell-progress { font-size: 12px; }
+      .mini-bar { display: none; }
+      .sheet-foot { padding: 11px 16px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="#" aria-label="FRAME — на главную">
+        <img src="assets/frame-logo.svg" alt="">
+        <span class="brand-name">FRAME</span>
+      </a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="#how">Как работает</a>
+        <a href="#screens">Экраны</a>
+        <a href="#pricing">Тарифы</a>
+        <a href="#faq">Вопросы</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn btn-quiet" href="#">Войти</a>
+        <a class="btn btn-primary header-start" href="#">Попробовать бесплатно</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Для прорабов и небольших подрядчиков</p>
+            <h1 id="hero-title">
+              План и факт —<br>
+              <span class="accent">по одной смете,</span><br>
+              а не по чатам.
+            </h1>
+            <p class="lead">Фиксируйте объёмы с телефона, прикладывайте фото и видьте, где смета разошлась с объектом. План и факт по деньгам и объёмам — без сводных таблиц.</p>
+
+            <ul class="checks" aria-label="Что важно">
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>План и факт по объёмам и деньгам</li>
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>Фиксации с датой, автором и фото</li>
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>Импорт смет из Excel и шаблоны</li>
+            </ul>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#">Попробовать бесплатно <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-arrow-right-outline"></use></svg></a>
+              <a class="btn btn-ghost" href="#how">Посмотреть, как работает</a>
+            </div>
+
+            <p class="price-hint"><strong>Старт бесплатно:</strong> 1 объект, 150 строк сметы, 5 фото. Без установки — вход по паролю или через Яндекс ID.</p>
+          </div>
+
+          <div class="hero-visual">
+            <article class="sheet" aria-label="Пример сметы с планом и фактом">
+              <div class="sheet-head">
+                <div>
+                  <div class="sheet-kicker">Смета · пример данных</div>
+                  <h2 class="sheet-title">Квартира-образец, 68 м²</h2>
+                </div>
+                <span class="sheet-tag">3 проекта</span>
+              </div>
+
+              <div class="sheet-summary">
+                <div>
+                  <span class="summary-label">План</span>
+                  <span class="summary-value">405 732 ₽</span>
+                </div>
+                <div>
+                  <span class="summary-label">Факт</span>
+                  <span class="summary-value fact">209 236 ₽</span>
+                </div>
+                <div class="summary-progress">
+                  <span class="summary-label">Готово по деньгам</span>
+                  <div class="progress-line">
+                    <span class="summary-value">52%</span>
+                    <small>11 позиций</small>
+                  </div>
+                  <div class="bar" aria-hidden="true"><i style="width: 52%"></i></div>
+                </div>
+              </div>
+
+              <div class="table" role="table" aria-label="Строки сметы">
+                <div class="row row-head" role="row">
+                  <span>Работа</span>
+                  <span style="text-align:right">План</span>
+                  <span style="text-align:right">Факт</span>
+                  <span style="text-align:right">Объём</span>
+                </div>
+                <div class="row" role="row">
+                  <div class="cell-name">Стяжка пола<span class="mobile-values">68 / 68 м²</span></div>
+                  <div class="cell-plan">68 м²</div>
+                  <div class="cell-fact">68 м²</div>
+                  <div class="cell-progress"><span class="mini-bar"><i style="width:100%"></i></span>100%</div>
+                </div>
+                <div class="row" role="row">
+                  <div class="cell-name">Шпаклёвка стен<span class="mobile-values">120 / 84 м²</span></div>
+                  <div class="cell-plan">120 м²</div>
+                  <div class="cell-fact">84 м²</div>
+                  <div class="cell-progress"><span class="mini-bar"><i style="width:70%"></i></span>70%</div>
+                </div>
+                <div class="row" role="row">
+                  <div class="cell-name">Кабель в штробе<span class="mobile-values">120 / 60 м</span></div>
+                  <div class="cell-plan">120 м</div>
+                  <div class="cell-fact">60 м</div>
+                  <div class="cell-progress"><span class="mini-bar"><i style="width:50%"></i></span>50%</div>
+                </div>
+                <div class="row" role="row">
+                  <div class="cell-name">Укладка ламината<span class="mobile-values">68 / 0 м²</span></div>
+                  <div class="cell-plan">68 м²</div>
+                  <div class="cell-fact">0 м²</div>
+                  <div class="cell-progress is-zero"><span class="mini-bar"><i style="width:0%"></i></span>0%</div>
+                </div>
+              </div>
+
+              <div class="sheet-foot">
+                <span><strong>4 из 11 позиций</strong> · показаны не все строки</span>
+                <span>План и факт по объёмам</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="sticky-cta">
+    <a class="btn btn-primary" href="#">Попробовать бесплатно <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-arrow-right-outline"></use></svg></a>
+  </div>
+</body>
+</html>

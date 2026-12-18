@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dsh-design" content="web">
+  <title>Направление Б · Фиксация — FRAME</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="landing.css">
+  <style>
+    body { background: var(--ink); }
+    .site-header {
+      background: rgb(4 22 75 / 0.92);
+      border-bottom-color: rgb(255 255 255 / 0.12);
+    }
+    .brand-name { color: #fff; }
+    .logo-tile {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      flex: none;
+      place-items: center;
+      border-radius: var(--radius);
+      background: #fff;
+    }
+    .logo-tile img { width: 32px; height: 32px; }
+    .nav a { color: rgb(255 255 255 / 0.66); }
+    .nav a:hover { color: #fff; background: rgb(255 255 255 / 0.08); }
+    .btn-quiet { color: rgb(255 255 255 / 0.75); }
+    .btn-quiet:hover { color: #fff; background: rgb(255 255 255 / 0.08); }
+    .btn-ghost { background: transparent; border-color: rgb(255 255 255 / 0.24); color: #fff; }
+    .btn-dark-ghost { background: transparent; border-color: rgb(255 255 255 / 0.24); color: #fff; }
+    .btn-dark-ghost:hover { background: rgb(255 255 255 / 0.07); }
+
+    .hero {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-height: calc(100vh - var(--header-h));
+      overflow: hidden;
+      background: var(--ink);
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      top: -22%;
+      right: -10%;
+      width: 70%;
+      height: 130%;
+      border: 1px solid rgb(107 172 238 / 0.16);
+      transform: rotate(-12deg);
+      pointer-events: none;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      top: -12%;
+      right: 4%;
+      width: 46%;
+      height: 104%;
+      border: 1px solid rgb(107 172 238 / 0.1);
+      transform: rotate(-12deg);
+      pointer-events: none;
+    }
+    .hero > .container {
+      position: relative;
+      z-index: 1;
+      padding-top: clamp(32px, 4.6vw, 56px);
+      padding-bottom: clamp(38px, 4.8vw, 60px);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.07fr) minmax(0, 0.93fr);
+      gap: clamp(28px, 4.4vw, 60px);
+      align-items: center;
+    }
+    .hero-copy { max-width: 620px; }
+    .eyebrow { color: #88bdf3; }
+    h1 {
+      margin-top: 18px;
+      color: #fff;
+      font-size: clamp(38px, 4.55vw, 58px);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.036em;
+      text-wrap: balance;
+    }
+    h1 .accent { color: #79b6f0; }
+    .lead { color: rgb(255 255 255 / 0.72); }
+    .checks li { color: rgb(255 255 255 / 0.88); }
+    .checks .icon { color: #79b6f0; }
+    .price-hint { color: rgb(255 255 255 / 0.6); }
+    .price-hint strong { color: rgb(255 255 255 / 0.84); }
+
+    .hero-visual {
+      position: relative;
+      justify-self: end;
+      width: 100%;
+      max-width: 520px;
+      padding: 18px 18px 0 0;
+    }
+    .hero-visual::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 78%;
+      height: 82%;
+      border: 1px solid rgb(117 181 244 / 0.32);
+      border-radius: var(--radius);
+      z-index: -1;
+    }
+    .log {
+      overflow: hidden;
+      background: #f8fbff;
+      border: 1px solid #c9d9ee;
+      border-radius: var(--radius);
+      color: var(--ink);
+    }
+    .log-top {
+      display: block;
+      height: 4px;
+      background: #2d8be5;
+    }
+    .log-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 20px 22px 17px;
+      border-bottom: 1px solid var(--line);
+    }
+    .log-kicker {
+      color: var(--primary-ink);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .log-title {
+      margin-top: 5px;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    .log-badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 26px;
+      padding: 4px 9px;
+      border: 1px solid #d3e0f1;
+      border-radius: var(--radius-sm);
+      color: #53657e;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      background: #fff;
+    }
+    .log-body { padding: 4px 22px 5px; }
+    .log-row {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr);
+      gap: 14px;
+      padding: 15px 0 16px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .log-row:last-child { border-bottom: 0; }
+    .log-when {
+      padding-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .log-when b { display: block; color: var(--ink-2); font-weight: 600; }
+    .log-content { min-width: 0; }
+    .log-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .log-name { font-size: 14px; font-weight: 700; line-height: 1.35; }
+    .log-amount {
+      flex: none;
+      color: var(--primary-ink);
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .log-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .log-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .log-meta .icon { width: 14px; height: 14px; color: #335f93; }
+    .log-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 22px 13px;
+      border-top: 1px solid var(--line);
+      background: #eef5fd;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .log-foot b { color: var(--ink-2); font-weight: 600; }
+
+    @media (max-width: 1040px) {
+      .hero-grid { gap: 34px; }
+      .log-head, .log-body, .log-foot { padding-left: 16px; padding-right: 16px; }
+    }
+    @media (max-width: 860px) {
+      .hero { min-height: auto; }
+      .hero::before, .hero::after { display: none; }
+      .hero > .container { padding-top: 34px; padding-bottom: 48px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+      .hero-copy { max-width: none; }
+      .hero-visual { justify-self: stretch; max-width: 620px; margin: 0 auto; padding-right: 12px; }
+      h1 { max-width: 620px; font-size: clamp(38px, 7.5vw, 54px); }
+      .lead { max-width: 600px; }
+    }
+    @media (max-width: 700px) {
+      :root { --header-h: 60px; }
+      .site-header .logo-tile { width: 32px; height: 32px; }
+      .site-header .logo-tile img { width: 27px; height: 27px; }
+      .hero > .container { padding-top: 26px; padding-bottom: 90px; }
+      h1 { margin-top: 15px; font-size: clamp(36px, 10.7vw, 43px); line-height: 1.1; letter-spacing: -0.03em; }
+      h1 br { display: none; }
+      .lead { margin-top: 14px; font-size: 16px; line-height: 1.55; }
+      .checks { margin-top: 20px; gap: 7px; }
+      .checks li { font-size: 13.5px; }
+      .hero-actions { margin-top: 22px; }
+      .price-hint { margin-top: 14px; font-size: 12px; }
+      .hero-visual { padding-right: 8px; }
+      .hero-visual::before { display: none; }
+      .log-head { padding-top: 16px; padding-bottom: 14px; }
+      .log-title { font-size: 17px; }
+      .log-badge { display: none; }
+      .log-row { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding-top: 13px; padding-bottom: 14px; }
+      .log-line { display: block; }
+      .log-amount { display: block; margin-top: 3px; }
+      .log-meta { margin-top: 5px; font-size: 12px; }
+      .log-foot { align-items: flex-start; flex-direction: column; gap: 3px; padding-top: 11px; padding-bottom: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="#" aria-label="FRAME — на главную">
+        <span class="logo-tile"><img src="assets/frame-logo.svg" alt=""></span>
+        <span class="brand-name">FRAME</span>
+      </a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="#how">Как работает</a>
+        <a href="#screens">Экраны</a>
+        <a href="#pricing">Тарифы</a>
+        <a href="#faq">Вопросы</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn btn-quiet" href="#">Войти</a>
+        <a class="btn btn-primary header-start" href="#">Попробовать бесплатно</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">История, а не переписка</p>
+            <h1 id="hero-title">
+              Каждая фиксация<br>
+              <span class="accent">с датой, автором</span><br>
+              и фото.
+            </h1>
+            <p class="lead">Объём, исполнитель и снимок остаются в смете. История и откат — без поиска по чатам и блокнотам.</p>
+
+            <ul class="checks" aria-label="Что важно">
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>История изменений и откат</li>
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>Фото с комментариями к объёму</li>
+              <li><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>Камера в браузере: фонарик и зум</li>
+            </ul>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#">Попробовать бесплатно <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-arrow-right-outline"></use></svg></a>
+              <a class="btn btn-dark-ghost" href="#how">Посмотреть, как работает</a>
+            </div>
+
+            <p class="price-hint"><strong>Старт бесплатно:</strong> 1 объект, 150 строк сметы, 5 фото. Без установки — вход по паролю или через Яндекс ID.</p>
+          </div>
+
+          <div class="hero-visual">
+            <article class="log" aria-label="Пример журнала фиксаций">
+              <span class="log-top" aria-hidden="true"></span>
+              <div class="log-head">
+                <div>
+                  <div class="log-kicker">Журнал фиксаций · пример</div>
+                  <h2 class="log-title">Квартира-образец, 68 м²</h2>
+                </div>
+                <span class="log-badge">3 проекта</span>
+              </div>
+
+              <div class="log-body">
+                <div class="log-row">
+                  <div class="log-when"><b>Сегодня</b>12:40</div>
+                  <div class="log-content">
+                    <div class="log-line">
+                      <span class="log-name">Стяжка пола</span>
+                      <span class="log-amount">68 из 68 м²</span>
+                    </div>
+                    <div class="log-meta">
+                      <span>Автор: прораб</span>
+                      <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-camera-outline"></use></svg>1 фото</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="log-row">
+                  <div class="log-when"><b>Вчера</b>18:15</div>
+                  <div class="log-content">
+                    <div class="log-line">
+                      <span class="log-name">Шпаклёвка стен</span>
+                      <span class="log-amount">84 из 120 м²</span>
+                    </div>
+                    <div class="log-meta">
+                      <span>Автор: прораб</span>
+                      <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-camera-outline"></use></svg>2 фото</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="log-row">
+                  <div class="log-when"><b>Вчера</b>16:05</div>
+                  <div class="log-content">
+                    <div class="log-line">
+                      <span class="log-name">Кабель в штробе</span>
+                      <span class="log-amount">60 из 120 м</span>
+                    </div>
+                    <div class="log-meta">
+                      <span>Автор: прораб</span>
+                      <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-camera-outline"></use></svg>1 фото</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="log-foot">
+                <span><b>История сохраняется.</b> Объём можно откатить.</span>
+                <span>Пример данных</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="sticky-cta">
+    <a class="btn btn-primary" href="#">Попробовать бесплатно <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-arrow-right-outline"></use></svg></a>
+  </div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FRAME — итог лендинга</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #eff4fb;
+      color: #04164b;
+      font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 48px; }
+    .eyebrow { margin: 0; color: #125ca6; font-size: 12px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 10px 0 0; font-size: clamp(26px, 3.4vw, 38px); line-height: 1.15; letter-spacing: -.025em; }
+    .lead { max-width: 720px; margin: 12px 0 0; color: #50617a; font-size: 15px; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; margin-top: 28px; }
+    figure { margin: 0; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid #d7e2f0; border-radius: 8px; background: #fff; }
+    figcaption { margin-top: 10px; color: #50617a; font-size: 13px; }
+    .note { margin: 28px 0 0; padding-top: 18px; border-top: 1px solid #d7e2f0; color: #50617a; font-size: 13px; }
+    code { color: #125ca6; }
+    @media (max-width: 800px) {
+      .wrap { padding: 24px 16px 40px; }
+      .grid { grid-template-columns: 1fr; }
+      .mobile { max-width: 360px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="eyebrow">Итог · направление «Смета»</p>
+    <h1>Лендинг собран и проверен</h1>
+    <p class="lead">Это статичный снимок первого экрана. Живая страница — в собранном приложении; исходный HTML трёх направлений лежит рядом (<code>hero-a.html</code>, <code>hero-b.html</code>, <code>hero-c.html</code>).</p>
+
+    <div class="grid">
+      <figure>
+        <img src="previews/desktop-hero.png" alt="Первый экран лендинга FRAME на десктопе: заголовок «План и факт — по одной смете, а не по чатам» и лист сметы">
+        <figcaption>1280 × 800 — план и факт, пример данных демо-сметы.</figcaption>
+      </figure>
+      <figure class="mobile">
+        <img src="previews/mobile-hero.png" alt="Первый экран лендинга FRAME на телефоне: заголовок, кнопки и закреплённая CTA">
+        <figcaption>390 × 844 — мобильный первый экран с закреплённой CTA.</figcaption>
+      </figure>
+    </div>
+
+    <p class="note">Проверено: <code>tsc --noEmit</code>, <code>eslint</code>, <code>vite build</code>; Lighthouse mobile — performance 92, CLS 0. Скриншоты в секции «Экраны» появятся после добавления двух PNG в <code>frontend/public/images/</code>.</p>
+  </main>
+</body>
+</html>
