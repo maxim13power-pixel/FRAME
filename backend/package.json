@@ -25,6 +25,7 @@
     "db:seed:plans": "node scripts/seed-plans.js",
     "admin:grant": "node scripts/make-admin.js",
     "db:backup": "node scripts/db-backup.js",
+    "db:backup:offsite": "node scripts/db-backup.js --s3 --upload",
     "db:restore": "node scripts/db-restore.js",
     "db:seed:catalog": "ts-node prisma/seed.ts",
     "db:seed:prices": "ts-node prisma/seed-prices.ts",

@@ -32,7 +32,73 @@ npm run db:backup                      # база + фото, в <repo>/backups,
 node scripts/db-backup.js --out D:\backups --keep 30
 node scripts/db-backup.js --no-files   # только база
 npm run db:backup -- --s3              # база + фото из S3-бакета (+ manifest.json)
+npm run db:backup:offsite              # то же + внесерверная копия в S3 (backups/, №458)
+node scripts/db-backup.js --s3 --upload --out /tmp/frame-backup --keep 1 --keep-remote 14
 ```
+
+### Внесерверная копия в S3 (`--upload`, ⭐ №458)
+
+Локальный дамп на сервере Amvera не переживёт пересборку, поэтому бэкап сразу уезжает
+в **приватный S3-бакет** (Timeweb — другое облако, не Amvera) под префиксом `backups/`:
+
+```
+backups/<YYYY-MM-DD_HH-mm>/
+  frame_db-<stamp>.dump            # pg_dump -Fc
+  frame_db-<stamp>.dump.sha256
+  photos-<stamp>.tar.gz            # объекты accounts/* + manifest.json (режим --s3)
+  photos-<stamp>.tar.gz.sha256
+  manifest.json                    # дата, БД, размеры/хеши файлов, сведения о фото
+```
+
+- Включается флагом `--upload` или `BACKUP_UPLOAD=1` (`npm run db:backup:offsite`).
+- `BACKUP_S3_PREFIX` (по умолчанию `backups/`), `BACKUP_S3_BUCKET` (по умолчанию `S3_BUCKET`),
+  `BACKUP_KEEP_REMOTE` (по умолчанию 14 запусков; старые папки запусков удаляются).
+- После каждого `PutObject` делается `HeadObject` и сверяется размер; в `manifest.json` —
+  sha256 каждого файла. Ошибка загрузки = код выхода 1 (локальная копия остаётся).
+- Префикс `backups/` не пересекается с `accounts/`: `photos:sweep` и фото-бэкап его не видят
+  и не удаляют.
+- Проверено 18.12.2026 сквозным прогоном против локального mock-S3: 5 файлов запуска
+  загружены, размеры и sha256 совпали, 2 старых запуска (3 объекта) удалены по `--keep-remote 2`.
+
+### Прод на Amvera: включить регулярный бэкап (Cron Job)
+
+У managed PostgreSQL Amvera есть свои автобэкапы (5 последних + 3 ручных), но их нельзя
+скачать и они лежат в том же облаке. Независимая копия — **отдельный Cron Job** (Docker:
+клиент PostgreSQL 17 для `pg_dump` + скрипты из `backend/scripts/`, см. `ops/backup-cron/`):
+
+1. В Amvera создать проект типа **Cron Jobs** («Крон Начальный Плюс», регион Москва-1) и
+   добавить git-remote `amvera-backup` (адрес — на странице «Репозиторий» проекта).
+2. Выкатить Cron Job из монорепо:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\deploy-amvera.ps1 -App backup -Fast
+   ```
+   (собирает коммит: `Dockerfile` + `package.json` + `scripts/db-backup.js`, `db-cli.js`,
+   `backup-remote.js`; force push в `amvera-backup:master`.)
+3. В панели Cron Job задать расписание, например `0 0 3 * * ?` — это **03:00 UTC / 06:00 МСК**
+   (на Amvera время UTC). Политика запуска — `ALLOW`, максимальное время — с запасом (3600 с).
+4. Переменные Cron Job: `DATABASE_URL` (как у backend; внутренний домен PG доступен внутри
+   аккаунта, иначе — внешний домен `POSTGRES`), `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`,
+   `S3_ACCESS_KEY`, `S3_SECRET_KEY`; при необходимости `BACKUP_S3_PREFIX=backups/`,
+   `BACKUP_KEEP_REMOTE=14`. Секреты — только в панели.
+5. Запустить Cron Job вручную кнопкой «Выполнить» и проверить лог: `внесерверная копия:
+   backups/<stamp>/ …`, затем в панели Timeweb — папку `backups/<stamp>/` с 5 файлами.
+   В `backup.log` внутри контейнера смысла нет (контейнер эфемерный) — отчёт в S3.
+
+> ⚠️ На Amvera `node:22` не содержит `pg_dump` — поэтому Cron Job собирается по `Dockerfile`
+> (`postgresql-client-17`), а не на окружении node. Для `pg_dump` 17 подходит и сервер PG 16/17.
+> Если Cron Job ещё не создан, ручной бэкап с ноутбука против прод-БД:
+> `set DATABASE_URL=<внешний домен POSTGRES>` + `S3_*` → `npm run db:backup:offsite -- --out D:\frame-backups`.
+> 18.12.2026 с машины разработки `s3.twcstorage.ru:443` не отвечал (таймаут сети) — включение
+> versioning и первый живой upload проверить из панели/сети, где S3 доступен.
+
+### Восстановление из внесерверной копии
+
+1. В панели Timeweb (или `aws s3 cp --endpoint-url https://s3.twcstorage.ru s3://<bucket>/backups/<stamp>/ ./ --recursive`)
+   скачать папку запуска.
+2. Сверить sha256: `certutil -hashfile frame_db-<stamp>.dump SHA256` (или `sha256sum -c`).
+3. Развернуть дамп в новую базу (`pg_restore` / `npm run db:restore -- --file <dump>`),
+   фото — распаковать `photos-<stamp>.tar.gz` в S3 (или локально, если `STORAGE_BACKEND=disk`).
+
 
 1. `pg_dump -Fc` — сжатый custom-формат (восстанавливается выборочно: таблица/схема).
 2. Проверка дампа: сигнатура `PGDMP`, оглавление через `pg_restore -l` (читаемость архива),
@@ -82,10 +148,10 @@ npm run db:restore -- --file ../backups/frame_db-2026-11-25_10-44.dump
 
 | Когда | Что | Где хранится |
 |---|---|---|
-| Ежедневно (ночью) | `db:backup` (база + фото), 14 копий | каталог `backups` на сервере/томе |
-| Перед каждым деплоем и миграцией | `db:backup` вручную | тот же каталог |
-| Еженедельно | копия последнего дампа **вне сервера** (объектное хранилище, диск владельца) | offsite |
-| Ежемесячно | restore drill + запись в таблицу выше | — |
+| Ежедневно 03:00 UTC (06:00 МСК) | Cron Job `backup-cron`: `db:backup --s3 --upload` (база + фото из S3), 14 запусков | S3 `backups/<stamp>/` (offsite) |
+| Ежедневно (ночью) | автобэкап managed PostgreSQL Amvera (5 последних) | Amvera, скачать нельзя |
+| Перед каждым деплоем и миграцией | `db:backup` вручную (с `--upload`, если есть S3-доступ) | `backups/` локально + S3 |
+| Ежемесячно | restore drill по свежему дампу + запись в таблицу выше | — |
 
 - Amvera PG даёт **свои** автобэкапы (3 последних + 3 ручных), но **без PITR**; restore там
   создаёт новый кластер → придётся менять `DATABASE_URL`. Наши дампы — независимая страховка.

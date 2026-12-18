@@ -2,7 +2,8 @@
 // ⭐ №395: резервная копия данных FRAME — база (pg_dump -Fc) + фотофиксации (tar.gz).
 //
 // Запуск:  npm --prefix backend run db:backup
-//          node scripts/db-backup.js --out D:\backups --keep 14 [--no-files] [--s3]
+//          node scripts/db-backup.js --out D:\backups --keep 14 [--no-files] [--s3] [--upload]
+//          node scripts/db-backup.js --s3 --upload --keep-remote 14   # + внесерверная копия в S3 (№458)
 //
 // Фото: по умолчанию с диска (PHOTO_STORAGE_DIR); с --s3 (или при STORAGE_BACKEND=s3)
 // выгружаются объекты бакета accounts/* + manifest.json (⭐ №416).
@@ -37,6 +38,7 @@ const {
   log,
   fail,
 } = require('./db-cli');
+const { resolveRemoteConfig, uploadBackupSet } = require('./backup-remote'); // ⭐ №458
 
 const repoRoot = path.join(__dirname, '..', '..');
 
@@ -59,7 +61,9 @@ const loadS3Env = () => {
   const envPath = path.join(__dirname, '..', '.env');
   if (!fs.existsSync(envPath)) return;
   for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*(S3_[A-Z0-9_]+)\s*=\s*"?([^"\r\n]*)"?\s*$/);
+    const m = line.match(
+      /^\s*(S3_[A-Z0-9_]+|BACKUP_[A-Z0-9_]+|STORAGE_BACKEND)\s*=\s*"?([^"\r\n]*)"?\s*$/,
+    );
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
   }
 };
@@ -67,6 +71,14 @@ loadS3Env();
 const useS3 =
   process.argv.includes('--s3') ||
   (process.env.STORAGE_BACKEND || '').trim().toLowerCase() === 's3';
+
+// ⭐ №458: внесерверная копия (offsite) в S3 — флаг --upload или BACKUP_UPLOAD=1.
+const upload =
+  process.argv.includes('--upload') ||
+  /^(1|true|yes|s3|on)$/i.test((process.env.BACKUP_UPLOAD || '').trim());
+const keepRemote = Number(
+  argValue('--keep-remote', process.env.BACKUP_KEEP_REMOTE || String(keep || 14)),
+);
 
 // ⭐ №395: фотофиксации лежат на диске, а не в базе — их тоже надо сохранять.
 const backendDir = path.join(__dirname, '..');
@@ -237,7 +249,8 @@ const rotate = () => {
   const container = dockerContainerName();
   fs.mkdirSync(outDir, { recursive: true });
 
-  const filePath = path.join(outDir, `${conn.database}-${stamp()}.dump`);
+  const stampValue = stamp();
+  const filePath = path.join(outDir, `${conn.database}-${stampValue}.dump`);
   log(`база: ${conn.database} (${container ? `docker: ${container}` : 'локальные утилиты pg'})`);
   log(`файл: ${filePath}`);
 
@@ -265,7 +278,7 @@ const rotate = () => {
   let photosInfo = null;
   if (withFiles && useS3) {
     // ⭐ №416: фото в бакете — выгружаем объекты accounts/* и сверяем количество.
-    const photosFile = path.join(outDir, `photos-${stamp()}.tar.gz`);
+    const photosFile = path.join(outDir, `photos-${stampValue}.tar.gz`);
     const photosStarted = Date.now();
     const s3 = await archiveS3Photos(photosFile);
     const photosMs = Date.now() - photosStarted;
@@ -297,7 +310,7 @@ const rotate = () => {
     if (!fs.existsSync(photosDir)) {
       log(`фото: каталог ${photosDir} не найден — пропускаем (--no-files отключает шаг)`);
     } else {
-      const photosFile = path.join(outDir, `photos-${stamp()}.tar.gz`);
+      const photosFile = path.join(outDir, `photos-${stampValue}.tar.gz`);
       const photosStarted = Date.now();
       await archivePhotos(photosFile);
       const photosMs = Date.now() - photosStarted;
@@ -320,6 +333,42 @@ const rotate = () => {
 
   const { total, removed } = rotate();
 
+  // ⭐ №458: внесерверная копия (S3, префикс backups/): дамп + фото + sha256 + manifest.
+  let remoteInfo = null;
+  if (upload) {
+    const config = resolveRemoteConfig();
+    const remoteFiles = [
+      { localPath: filePath, name: path.basename(filePath), sha256: hash },
+      { localPath: `${filePath}.sha256`, name: `${path.basename(filePath)}.sha256` },
+    ];
+    if (photosInfo) {
+      const photosPath = path.join(outDir, photosInfo.file);
+      remoteFiles.push(
+        { localPath: photosPath, name: photosInfo.file, sha256: photosInfo.sha256 },
+        { localPath: `${photosPath}.sha256`, name: `${photosInfo.file}.sha256` },
+      );
+    }
+    log(`внесерверная копия: S3 ${config.bucket}, ${config.prefix}${stampValue}/`);
+    remoteInfo = await uploadBackupSet({
+      config,
+      stamp: stampValue,
+      files: remoteFiles,
+      manifest: {
+        createdAt: new Date().toISOString(),
+        database: conn.database,
+        dump: { file: path.basename(filePath), size, entries, sha256: hash, dumpMs, listMs },
+        photos: photosInfo,
+      },
+      keep: keepRemote,
+      log,
+    });
+    log(
+      `внесерверная копия: ${remoteInfo.runPrefix} — файлов ${remoteInfo.files.length}, ` +
+        `старых запусков удалено ${remoteInfo.deletedRuns} (объектов ${remoteInfo.deletedObjects}), ` +
+        `всего копий в S3: ${remoteInfo.keptRuns}`,
+    );
+  }
+
   const summary = {
     file: path.basename(filePath),
     size,
@@ -328,6 +377,7 @@ const rotate = () => {
     listMs,
     sha256: hash,
     photos: photosInfo,
+    remote: remoteInfo,
     kept: total - removed,
     removed,
   };
@@ -341,7 +391,9 @@ const rotate = () => {
     `${new Date().toISOString()}\t${summary.file}\t${size}\t${entries}\t${dumpMs}ms\t${hash}` +
       `\t${photosInfo ? photosInfo.file : '-'}\t${photosInfo ? photosInfo.size : 0}` +
       `\t${photosInfo ? photosInfo.mode : '-'}` +
-      `\t${photosInfo && photosInfo.objects ? photosInfo.objects : '-'}\n`,
+      `\t${photosInfo && photosInfo.objects ? photosInfo.objects : '-'}` +
+      `\t${remoteInfo ? remoteInfo.runPrefix : '-'}` +
+      `\t${remoteInfo ? remoteInfo.files.length : 0}\n`,
     'utf8',
   );
 })().catch((error) => fail(error.message));

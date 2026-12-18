@@ -93,7 +93,23 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
    удаление участника со снимком, экспорт Excel/PDF, `/health`.
 9. Через 3–7 дней — погасить Railway, обновить `PROJECT_STATUS.md`.
 
+## Cron Job бэкапов (№458)
+
+Регулярный внесерверный бэкап БД и фото — отдельный проект Amvera **Cron Jobs**
+(`ops/backup-cron/` → Docker-образ с `postgresql-client-17`; скрипты берутся из
+`backend/scripts/` при деплое). Команда:
+
+```powershell
+git remote add amvera-backup https://git.amvera.ru/<login>/<backup-slug>
+powershell -ExecutionPolicy Bypass -File scripts\deploy-amvera.ps1 -App backup -Fast
+```
+
+Расписание и переменные — в `docs/BACKUP.md` («Прод на Amvera: включить регулярный бэкап»).
+Коротко: cron `0 0 3 * * ?` (06:00 МСК), env `DATABASE_URL` + `S3_*`. `-App all` Cron Job не
+трогает — только `be` и `fe`.
+
 ## Подводные камни
+
 
 - `db:seed` в старт-команду **не ставим**: он пересоздаёт `[DEMO]`-справочник расценок
   и может порвать `priceItemId` в сметах. Справочник уже есть в дампе.

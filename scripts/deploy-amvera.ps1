@@ -15,14 +15,16 @@
 .EXAMPLE
   .\scripts\deploy-amvera.ps1            # оба приложения
   .\scripts\deploy-amvera.ps1 -App be    # только бэкенд
+  .\scripts\deploy-amvera.ps1 -App backup -Fast  # Cron Job бэкапов (Docker, №458)
 #>
 param(
-  [ValidateSet('all', 'be', 'fe')]
+  [ValidateSet('all', 'be', 'fe', 'backup')]
   [string]$App = 'all',
 
   [string]$Branch = 'main',
   [string]$RemoteBe = 'amvera-be',
   [string]$RemoteFe = 'amvera-fe',
+  [string]$RemoteBackup = 'amvera-backup',
 
   # ⭐ №414: быстрый деплой — один сжатый коммит (force push) вместо subtree split.
   # Split перебирает всю историю (~5 минут на 640 коммитов), сжатый коммит уходит за секунды.
@@ -52,7 +54,11 @@ if ($dirty) {
 
 # 2. Проверяем remotes
 $remotes = git remote
-foreach ($r in @($RemoteBe, $RemoteFe)) {
+$requiredRemotes = @()
+if ($App -in @('all', 'be')) { $requiredRemotes += $RemoteBe }
+if ($App -in @('all', 'fe')) { $requiredRemotes += $RemoteFe }
+if ($App -eq 'backup') { $requiredRemotes += $RemoteBackup }
+foreach ($r in $requiredRemotes) {
   if ($remotes -notcontains $r) {
     Write-Warning "Remote '$r' не настроен. Добавьте: git remote add $r https://git.amvera.ru/<login>/<slug>"
   }
@@ -97,6 +103,57 @@ function Invoke-SubtreePush {
   return $true
 }
 
+# ⭐ №458: Cron Job бэкапов — отдельный репозиторий Amvera (Dockerfile + скрипты из backend).
+# Собираем коммит из двух частей монорепо: ops/backup-cron/* в корне + backend/scripts/* в scripts/.
+# История там не нужна: один сжатый коммит + force push (как -Fast у be/fe).
+function Invoke-BackupCronPush {
+  if ((git remote) -notcontains $RemoteBackup) {
+    Write-Host "ПРОПУСК backup-cron — нет remote '$RemoteBackup'" -ForegroundColor Yellow
+    return $false
+  }
+  Write-Host '→ backup-cron: сборка коммита (Dockerfile + scripts) + force push' -ForegroundColor Green
+  $tmpIndex = Join-Path $env:TEMP ("frame-backup-index-" + [guid]::NewGuid().ToString('N'))
+  $oldIndex = $env:GIT_INDEX_FILE
+  try {
+    $env:GIT_INDEX_FILE = $tmpIndex
+    git read-tree --empty
+    if ($LASTEXITCODE -ne 0) { throw 'git read-tree не сработал' }
+    $entries = @(
+      @('ops/backup-cron/Dockerfile', 'Dockerfile'),
+      @('ops/backup-cron/package.json', 'package.json'),
+      @('backend/scripts/db-backup.js', 'scripts/db-backup.js'),
+      @('backend/scripts/db-cli.js', 'scripts/db-cli.js'),
+      @('backend/scripts/backup-remote.js', 'scripts/backup-remote.js')
+    )
+    foreach ($pair in $entries) {
+      $src = $pair[0]
+      $dst = $pair[1]
+      $blob = (git rev-parse "${Branch}:${src}").Trim()
+      if ($LASTEXITCODE -ne 0) { throw "не найден файл ${Branch}:${src}" }
+      git update-index --add --cacheinfo "100644,$blob,$dst"
+      if ($LASTEXITCODE -ne 0) { throw "git update-index не сработал для $dst" }
+    }
+    $tree = (git write-tree).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'git write-tree не сработал' }
+    $short = (git rev-parse --short HEAD).Trim()
+    $commit = (git commit-tree $tree -m "deploy: backup-cron ($Branch@$short)").Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'git commit-tree не сработал' }
+    git push --force $RemoteBackup "${commit}:refs/heads/master"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "ОШИБКА backup-cron (код $LASTEXITCODE) — force push отклонён" -ForegroundColor Red
+      return $false
+    }
+    return $true
+  } catch {
+    Write-Host "ОШИБКА backup-cron — $($_.Exception.Message)" -ForegroundColor Red
+    return $false
+  } finally {
+    if ($oldIndex) { $env:GIT_INDEX_FILE = $oldIndex }
+    else { Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue }
+    Remove-Item $tmpIndex -Force -ErrorAction SilentlyContinue
+  }
+}
+
 $ok = $true
 
 if ($App -in @('all', 'be')) {
@@ -105,6 +162,10 @@ if ($App -in @('all', 'be')) {
 
 if ($App -in @('all', 'fe')) {
   if (-not (Invoke-SubtreePush -Prefix 'frontend' -Remote $RemoteFe -Label 'frontend')) { $ok = $false }
+}
+
+if ($App -eq 'backup') {
+  if (-not (Invoke-BackupCronPush)) { $ok = $false }
 }
 
 if ($ok) {
