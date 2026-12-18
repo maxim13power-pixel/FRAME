@@ -1029,6 +1029,16 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §280 — **бэкапы: внесерверная копия в S3 + Cron Job (№458, часть 1, 18.12.2026)**: `db-backup.js`
+  получил `--upload`/`BACKUP_UPLOAD=1` (`backup-remote.js`): дамп + фото + sha256 + `manifest.json`
+  в S3 `backups/<stamp>/`, сверка `HeadObject`, ротация `BACKUP_KEEP_REMOTE` (14); `backups/` не
+  пересекается с `accounts/`. Для Amvera Cron Jobs — `ops/backup-cron/` (Dockerfile с
+  `postgresql-client-17`, т.к. в `node:22` нет `pg_dump`) и `deploy-amvera.ps1 -App backup -Fast`
+  (orphan-коммит из `ops/backup-cron` + `backend/scripts`). Проверки: mock-S3 (5 файлов, sha/размеры,
+  ротация), локальный bare-repo, `tsc` 0, Jest 61/649, restore drill на dev-дампе (36 таблиц/4297
+  строк, ✅). Блокеры: S3 с машины разработки не отвечает (таймаут) — versioning/живой upload не
+  проверены; Cron Job в Amvera не создан (нужны проект, remote, env — владелец). Дальше: versioning S3
+  → прод restore drill; корзина фото отложена.
 - §279 — **админка /admin (MVP) (№457, 18.12.2026)**: модуль `backend/src/admin/` — `AdminGuard`
   (роль ADMIN читается из БД, 401/403), `GET /admin/stats` (пользователи всего/7/30 дней, объекты,
   проекты, строки, фиксации, фото, действующие тарифы по планам), `GET /admin/users?search=&page=`

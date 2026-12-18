@@ -7795,6 +7795,53 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
+## ⭐ №458 — БЭКАПЫ: ВНЕСЕРВЕРНАЯ КОПИЯ В S3 + CRON JOB (ЧАСТЬ 1) (18.12.2026)
+
+РЕШЕНИЕ ВЛАДЕЛЬЦА: «корзину» фото пока отложить, начинаем с п.1 — бэкап БД + фото на проде.
+Факт до начала: локальный `backups/` на Amvera не переживёт пересборку, расписания нет, offsite
+копии нет; managed PG Amvera даёт 5 автобэкапов + 3 ручных, но скачать их нельзя.
+
+ЧТО СДЕЛАНО:
+1. **Offsite-загрузка в S3** (`backend/scripts/backup-remote.js`, флаг `--upload` /
+   `BACKUP_UPLOAD=1` или `npm run db:backup:offsite`): дамп + `.sha256` + архив фото + `.sha256`
+   + `manifest.json` (размеры, sha256, сведения о фото) уезжают в приватный бакет под
+   `backups/<YYYY-MM-DD_HH-mm>/`. После каждого `PutObject` — `HeadObject` и сверка размера;
+   ротация в S3 по `BACKUP_KEEP_REMOTE` (по умолчанию 14 запусков); `BACKUP_S3_PREFIX`/`BACKUP_S3_BUCKET`
+   настраиваются. Для потоковой загрузки отключены aws-chunked/CRC-заголовки
+   (`requestChecksumCalculation: WHEN_REQUIRED`) — совместимость с Timeweb S3. Ошибка загрузки =
+   код выхода 1 (локальная копия остаётся). `backups/` не пересекается с `accounts/` —
+   `photos:sweep` и фото-бэкап его не трогают.
+2. **Cron Job для Amvera** (`ops/backup-cron/`): `Dockerfile` на `node:22-bookworm-slim` +
+   `postgresql-client-17` (в образе Amvera `node:22` нет `pg_dump`), `package.json` с
+   `@aws-sdk/client-s3`, CMD `db-backup.js --s3 --upload --out /tmp/frame-backup`. Деплой:
+   `scripts/deploy-amvera.ps1 -App backup -Fast` — собирает orphan-коммит из
+   `ops/backup-cron/*` + `backend/scripts/{db-backup,db-cli,backup-remote}.js` и пушит в
+   `amvera-backup:refs/heads/master` (существующие `be`/`fe` не затронуты, `-App all` Cron не трогает).
+3. **Документация**: `docs/BACKUP.md` — раскладка S3, переменные, команда, ранбук создания Cron Job
+   (расписание `0 0 3 * * ?` = 06:00 МСК, env `DATABASE_URL` + `S3_*`), восстановление из offsite;
+   `docs/AMVERA.md` — раздел Cron Job; `backend/.env.example` — `BACKUP_*`.
+
+ПРОВЕРКИ: `node --check` скриптов OK; `npx tsc --noEmit` backend 0; Jest **61/649** (без регрессии);
+сквозной прогон `db-backup.js --upload` против локального mock-S3: 5 файлов загружены,
+`HeadObject`-размеры и sha256 совпали, 2 старых запуска (3 объекта) удалены по `--keep-remote 2`,
+`manifest.json` = 4 файла + sha; сборка коммита `-App backup` проверена на локальном bare-репозитории
+(в дереве `Dockerfile`, `package.json`, `scripts/{db-backup,db-cli,backup-remote}.js`); restore drill
+на свежем dev-дампе: 36 таблиц / 4297 строк, восстановление 1449 мс, сверка 1103 мс, ✅, `_check` удалена.
+
+НЕ ДОВЕРЕНО / БЛОКЕРЫ (нужны действия владельца):
+- `s3.twcstorage.ru:443` с машины разработки не отвечает (таймаут сети) — versioning бакета не
+  проверялся, живой upload в Timeweb не выполнялся (только mock-S3).
+- Cron Job в Amvera ещё не создан: нужно создать проект типа Cron Jobs, добавить remote
+  `amvera-backup`, прописать env (`DATABASE_URL`, `S3_*`), расписание; затем я деплою
+  `-App backup -Fast` и проверяю первый запуск.
+- Прод-бэкап и прод-restore drill ещё не выполнены (restore drill был на локальном дампе).
+- `PHOTO_STORAGE_DIR` на проде не проверялся — фото в S3, для Cron-режима не нужен; версия PG на
+  проде не подтверждена (клиент 17 совместим с сервером 16/17).
+
+ДАЛЬШЕ: шаг 2 — включить versioning S3 и проверить восстановление старой версии; шаг 3 — restore
+drill из копии в S3; «корзина» фото отложена владельцем.
+
+
 ## ⭐ №457 — АДМИНКА /admin (MVP) (18.12.2026)
 
 ЦЕЛЬ: «пульт» — сколько пользователей, регистрации по дням, активность, тарифы, ручная выдача плана.
