@@ -59,3 +59,6 @@ const Terms: React.FC = () => {
 };
 
 export default Terms;
+
+// ⭐ №441: текст документа переиспользуется модалкой на экране регистрации
+export { SECTIONS as TERMS_SECTIONS, OPERATOR_DETAILS };

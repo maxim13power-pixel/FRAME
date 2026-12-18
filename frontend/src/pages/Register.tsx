@@ -19,6 +19,9 @@ import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import SmartCaptcha from '../components/SmartCaptcha';
+// ⭐ №441: документы открываются внутри приложения (в PWA новая вкладка уводила в браузер)
+import LegalDialog from '../components/LegalDialog';
+import type { LegalDoc } from '../components/LegalDialog';
 import { getApiErrorMessage } from '../utils/errors';
 import { PASSWORD_RULE_TEXT, passwordIssue } from '../utils/password';
 // ⭐ Шаг 63: регистрация ТОЛЬКО по email (переключатель убран по продуктовому решению).
@@ -77,6 +80,8 @@ const Register: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [consent, setConsent] = useState(draft?.consent ?? false); // ⭐ 152-ФЗ: согласие обязательно
+  // ⭐ №441: какой документ открыт в модалке (ничего не навигируем — форма не сбрасывается)
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -360,18 +365,18 @@ const Register: React.FC = () => {
                 <Typography variant="body2" sx={{ fontSize: '0.88rem' }}>
                   Я согласен с{' '}
                   <Link
-                    href="/terms"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    component="button"
+                    type="button"
+                    onClick={() => setLegalDoc('terms')}
                     sx={{ color: '#1976d2', fontSize: '0.88rem' }}
                   >
                     условиями обслуживания
                   </Link>{' '}
                   и{' '}
                   <Link
-                    href="/privacy"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    component="button"
+                    type="button"
+                    onClick={() => setLegalDoc('privacy')}
                     sx={{ color: '#1976d2', fontSize: '0.88rem' }}
                   >
                     политикой конфиденциальности
@@ -474,6 +479,9 @@ const Register: React.FC = () => {
           </Box>
         )}
       </Paper>
+
+      {/* ⭐ №441: документ открывается поверх формы — возврат не теряет введённое */}
+      <LegalDialog doc={legalDoc} onClose={() => setLegalDoc(null)} />
     </Box>
   );
 };

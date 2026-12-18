@@ -60,3 +60,6 @@ const Privacy: React.FC = () => {
 };
 
 export default Privacy;
+
+// ⭐ №441: текст документа переиспользуется модалкой на экране регистрации
+export { SECTIONS as PRIVACY_SECTIONS };
