@@ -97,6 +97,31 @@ export class AccessRequestService {
       throw new BadRequestException('Заявка уже отправлена и ждёт решения');
     }
 
+    // ⭐ №455: период охлаждения после отказа — повторно можно через час
+    const cooldownMs = 60 * 60 * 1000;
+    const rejected = await this.prisma.accessRequest.findFirst({
+      where: {
+        objectId,
+        requesterId: userId,
+        kind,
+        status: AccessRequestStatus.REJECTED,
+        reviewedAt: { gte: new Date(Date.now() - cooldownMs) },
+      },
+      orderBy: { reviewedAt: 'desc' },
+      select: { reviewedAt: true },
+    });
+    if (rejected?.reviewedAt) {
+      const minutes = Math.max(
+        1,
+        Math.ceil(
+          (rejected.reviewedAt.getTime() + cooldownMs - Date.now()) / 60000,
+        ),
+      );
+      throw new BadRequestException(
+        `Заявку отклонили недавно — повторно отправить её можно через ${minutes} мин.`,
+      );
+    }
+
     return this.prisma.accessRequest.create({
       data: {
         objectId,

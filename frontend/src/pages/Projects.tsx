@@ -286,7 +286,6 @@ const [currentObject, setCurrentObject] = useState<ObjectData | null>(null);
   // он подаёт заявку, её одобряет админ или менеджер объекта
   const [myAccessRequest, setMyAccessRequest] = useState<AccessRequestData | null>(null);
   const [requestModalOpen, setRequestModalOpen] = useState(false);
-  const [requestComment, setRequestComment] = useState('');
   const [requestSaving, setRequestSaving] = useState(false);
   // Может ли пользователь создавать проекты в этом объекте.
   // ⭐ №207: серверный флаг — админ объекта всегда может; прораб — если админ
@@ -396,13 +395,10 @@ const handleSubmitAccessRequest = async () => {
   if (!objectId) return;
   setRequestSaving(true);
   try {
-    const created = await createAccessRequest(parseInt(objectId), {
-      comment: requestComment.trim() || undefined,
-    });
+    const created = await createAccessRequest(parseInt(objectId), {});
     setMyAccessRequest(created);
     setRequestModalOpen(false);
-    setRequestComment('');
-    notify('Заявка отправлена. Админ или менеджер объекта её рассмотрит.', 'success');
+    notify('Заявка отправлена. Админ объекта её рассмотрит.', 'success');
   } catch (err) {
     notifyError(getApiErrorText(err, 'Не удалось отправить заявку'));
   } finally {
@@ -579,6 +575,11 @@ const handleCancelAccessRequest = async () => {
     typeof value === 'number' ? value : null;
 
 const handleCreateProject = async () => {
+  // ⭐ №455: без права «создавать проекты» сразу открываем заявку (раньше был только алерт)
+  if (!canCreateProjects) {
+    setRequestModalOpen(true);
+    return;
+  }
   if (!token || !objectId || !newName || !newStartDate || !newEndDate) {
     notify('Заполните все поля', 'warning');
     return;
@@ -2100,20 +2101,10 @@ onBack: goBack,
                   ? 'Доступ ко всему объекту у вас есть, но создавать новые проекты может только прораб с правом «создавать проекты». Отправьте заявку — админ объекта её рассмотрит.'
                   : 'У вас доступ только к проекту этого объекта. Создавать новые проекты может участник объекта — отправьте заявку, её рассмотрит админ объекта.'}
               </Alert>
-              <TextField
-                fullWidth
-                multiline
-                rows={2}
-                label="Комментарий (необязательно)"
-                placeholder="Например: нужно добавить проект по ЭОМ"
-                value={requestComment}
-                onChange={(e) => setRequestComment(e.target.value)}
-                sx={{ mb: 2 }}
-              />
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
                 {hasObjectAccess
-                  ? 'Одобрение выдаст право создавать проекты — доступ ко всему объекту у вас уже есть.'
-                  : 'Одобрение откроет вам доступ ко всему объекту (роль «Прораб» с правом создавать проекты).'}
+                  ? 'Одобрение выдаст право создавать проекты — доступ ко всему объекту у вас уже есть. Если заявку отклонят, повторно отправить её можно будет через час.'
+                  : 'Одобрение откроет вам доступ ко всему объекту (роль «Прораб» с правом создавать проекты). Если заявку отклонят, повторно отправить её можно будет через час.'}
               </Typography>
               <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
                 <Button variant="outlined" onClick={() => setRequestModalOpen(false)}>
