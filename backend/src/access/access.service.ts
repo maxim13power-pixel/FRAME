@@ -357,6 +357,14 @@ export class AccessService {
           hidePrices: restored.hidePrices,
         },
       );
+      // ⭐ №453: восстановленный объектный доступ тоже поглощает проектные
+      if (projectId == null) {
+        await this.mergeProjectGrantsToObject(
+          objectId,
+          invitedUser.id,
+          actorUserId,
+        );
+      }
       return restored;
     }
 

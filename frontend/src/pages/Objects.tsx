@@ -1105,7 +1105,7 @@ const handleAddCandidate = async (candidate: AccessCandidate) => {
     setCandidates((prev) =>
       prev.map((c) =>
         c.userId === candidate.userId
-          ? { ...c, inObject: true, roleInObject: linkRole }
+          ? { ...c, inObject: true, objectWide: true, roleInObject: linkRole }
           : c,
       ),
     );
@@ -3088,9 +3088,9 @@ trailing: headerTrailing,
                                   {c.projectsCount > 0 ? ` · проектов: ${c.projectsCount}` : ''}
                                 </Typography>
                               </Box>
-                              {c.inObject ? (
+                              {c.objectWide ? (
                                 <Stack direction="row" spacing={0.5} alignItems="center">
-                                  <Chip size="small" label="уже в объекте" />
+                                  <Chip size="small" label="весь объект" />
                                   <Button
                                     size="small"
                                     variant="outlined"
@@ -3100,14 +3100,20 @@ trailing: headerTrailing,
                                   </Button>
                                 </Stack>
                               ) : (
-                                <Button
-                                  size="small"
-                                  variant="contained"
-                                  disabled={candidateBusyId === c.userId}
-                                  onClick={() => void handleAddCandidate(c)}
-                                >
-                                  Добавить
-                                </Button>
+                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                  {/* ⭐ №453: человек может быть только в проектах объекта —
+                                      тогда его можно «повысить» до всего объекта (сервер
+                                      поглощает проектные доступы объектным, №341). */}
+                                  {c.inObject && <Chip size="small" label="в проектах" />}
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    disabled={candidateBusyId === c.userId}
+                                    onClick={() => void handleAddCandidate(c)}
+                                  >
+                                    {c.inObject ? 'На весь объект' : 'Добавить'}
+                                  </Button>
+                                </Stack>
                               )}
                             </Box>
                           ))}
