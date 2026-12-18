@@ -35,6 +35,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import LinkIcon from '@mui/icons-material/Link';
 import ShareIcon from '@mui/icons-material/Share';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { APP_URL } from '../config';
 import { useFeedback } from '../contexts/FeedbackContext';
 import {
@@ -534,7 +535,12 @@ const ProjectTeamDialog: React.FC<ProjectTeamDialogProps> = ({
                       onChange={(e) => setLinkHidePrices(e.target.checked)}
                     />
                   }
-                  label="🙈 Скрыть цены для приглашённых"
+                  label={
+                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                      <VisibilityOffIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                      Скрыть цены
+                    </Box>
+                  }
                 />
 
                 {createdLinkUrl ? (

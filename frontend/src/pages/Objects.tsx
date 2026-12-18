@@ -28,6 +28,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import SearchIcon from '@mui/icons-material/Search';
 import AddHomeIcon from '@mui/icons-material/AddHome';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import PlaceIcon from '@mui/icons-material/Place';
 import EventIcon from '@mui/icons-material/Event';
 import NoteAltIcon from '@mui/icons-material/NoteAlt';
@@ -2862,7 +2863,12 @@ trailing: headerTrailing,
                           onChange={(e) => setLinkHidePrices(e.target.checked)}
                         />
                       }
-                      label="🙈 Скрыть цены для приглашённых"
+                      label={
+                        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                          <VisibilityOffIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                          Скрыть цены
+                        </Box>
+                      }
                     />
 
                     {/* ⭐ №303: право создавать проекты — как в прежней выдаче доступа,
