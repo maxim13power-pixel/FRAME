@@ -1029,6 +1029,18 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §282 — **колокольчик объявлений на Главной + админка (№460, 19.12.2026)**: Prisma-миграция
+  `announcements` / `announcement_reads`; API `GET /announcements/active` (активные по сроку + read/unread),
+  `POST /announcements/read-all`, `POST /announcements/:id/read`; в `/admin/announcements` —
+  список/создание/правка/удаление (AdminGuard, валидация ссылки/дат). Фронт: `NotificationsBell`
+  (бейдж непрочитанных; мобилка — `trailing` в шапке Главной, десктоп — над «Расчёт по всем
+  объектам»; после открытия все прочитаны и колокольчик скрыт до нового объявления);
+  `AnnouncementsAdminPanel` в `/admin`. Проверки: tsc 0 (be/fe), eslint 0, Jest 62/658 (+9),
+  build 1м31 (`index-DPNA7Suz.js`), живой API-сценарий на `:3101` (создание → unread 1 → read-all
+  → 0 → readCount 1 → скрытие → удаление, тестовые удалены), деплой `-App all -Fast` (be `c835c93`,
+  fe `049a53f`), прод `/announcements/active` и `/admin/announcements` без токена → 401, чанк
+  `Home-5muGWkFz.js` с `announcements/active` → 200. Не проверен
+  глазами UI на телефоне/десктопе и создание объявления на проде.
 - §281 — **sweep «сирот» S3 и TTL DNS (№459, 19.12.2026)**: sweep выполнен по копии прод-БД (дамп
   `09-01` в temp `postgres:17-alpine`): 130 объектов / 108 ключей → 22 сироты (1,34 МБ) в
   `accounts/1064/objects/1115/`; по БД объекта 1115 нет (удалён), потерянных 0 → `--prune` удалил 22,
