@@ -95,18 +95,19 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
 
 ## Cron Job бэкапов (№458)
 
-Регулярный внесерверный бэкап БД и фото — отдельный проект Amvera **Cron Jobs**
+Регулярный внесерверный бэкап БД и фото — проект Amvera **Cron Jobs** `frame-backup-cron`
 (`ops/backup-cron/` → Docker-образ с `postgresql-client-17`; скрипты берутся из
 `backend/scripts/` при деплое). Команда:
 
 ```powershell
-git remote add amvera-backup https://git.amvera.ru/<login>/<backup-slug>
+git remote add amvera-backup https://git.msk1.amvera.ru/maxim13/frame-backup-cron
 powershell -ExecutionPolicy Bypass -File scripts\deploy-amvera.ps1 -App backup -Fast
 ```
 
 Расписание и переменные — в `docs/BACKUP.md` («Прод на Amvera: включить регулярный бэкап»).
-Коротко: cron `0 0 3 * * ?` (06:00 МСК), env `DATABASE_URL` + `S3_*`. `-App all` Cron Job не
-трогает — только `be` и `fe`.
+Коротко: cron `0 3 * * *` (03:00 UTC / 06:00 МСК), политика `FORBID`, env `DATABASE_URL` + `S3_*`.
+Кнопки ручного запуска нет — для проверки временно `* * * * *`, потом вернуть `0 3 * * *`.
+`-App all` Cron Job не трогает — только `be` и `fe`.
 
 ## Подводные камни
 

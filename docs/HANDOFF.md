@@ -1045,6 +1045,16 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   S3, sha256 и manifest совпали, `db:restore` — 937 мс, 36 таблиц / 4297 строк, ✅, архив фото 131
   файл; тестовый префикс и версии удалены. Осталось: создать Cron Job (проект + remote `amvera-backup`
   + env) и снять первый прод-бэкап/drill.
+  **Итог 19.12.2026:** Cron Job `frame-backup-cron` создан (Cron Jobs, Москва-1; cron `0 3 * * *`,
+  `FORBID`, 3600 с; remote `amvera-backup`), деплой `-App backup -Fast`. На первом запуске всплыли
+  два бага `db-cli.js` в local-режиме: не передавались `-h/-p` (`pg_dump` шёл в локальный сокет) —
+  `b7cb569`; `pg_restore -l` падал `EPIPE` на stdin-пайпе — теперь файл аргументом (`2faaa26`).
+  Первый прод-бэкап 09:01 UTC: `backups/2026-12-19_09-01/` (дамп 263 260 Б, фото 7 537 895 Б /
+  130 объектов, manifest; PG 17.5 / клиент 17.12). Прод-restore drill из S3-копии в отдельный
+  `postgres:17-alpine`: 865 мс, 37 таблиц, 11 users / 9 objects / 32 projects / 931 materials /
+  54 fixes / 54 photos / 8 migrations / 3 plans; контейнер удалён. Владельцу: вернуть расписание
+  `0 3 * * *` (тестовое `* * * * *` дало дубли 09-02/09-03). Дальше: sweep сирот S3, TTL DNS reg.ru,
+  lifecycle старых версий S3.
 - §279 — **админка /admin (MVP) (№457, 18.12.2026)**: модуль `backend/src/admin/` — `AdminGuard`
   (роль ADMIN читается из БД, 401/403), `GET /admin/stats` (пользователи всего/7/30 дней, объекты,
   проекты, строки, фиксации, фото, действующие тарифы по планам), `GET /admin/users?search=&page=`
