@@ -1029,6 +1029,12 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §287 — **«Подсказки разделов» — переключатель (№465, 19.12.2026, быстрый фикс)**: в «Настройках →
+  О приложении» вместо кнопки «Показать подсказки разделов снова» — `Switch` «Подсказки разделов»
+  (выкл → `frame:intro:enabled='0'`, подсказки скрыты везде; вкл → снимает запрет и сбрасывает
+  закрытые подсказки). Логика вынесена в `utils/sectionIntro.ts` (+ `isIntrosEnabled`,
+  `setIntrosEnabled`), `SectionIntro` учитывает глобальный флаг; текст в «Помощи» обновлён.
+  Прод: `index-CGDisff4.js`, `Settings-CXMf63ph.js`. Дальше нумерация с №466.
 - §286 — **онлайн-оплата тарифа, ЮKassa-ready + mock (№464, 19.12.2026)**: миграция `payments`
   (`Payment`: planCode, months, amount ₽, status PENDING/SUCCEEDED/CANCELED, provider MOCK/YOOKASSA,
   providerPaymentId, confirmationUrl, idempotencyKey, grantId, paidAt); `POST /billing/payments`

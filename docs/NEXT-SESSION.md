@@ -1,15 +1,14 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 19.12.2026 (после №464) — читать первым.**
-> `main` = HEAD после №464 (онлайн-оплата тарифа: `Payment`, mock/ЮKassa, вебхук; всё за
-> `PAYMENTS_ENABLED=false`), дерево чистое (кроме `design/…`); `origin/main` синхронизирован.
-> Сделано: `/billing/payments` (create/my/mock-confirm) + `/billing/webhooks/yookassa`, выдача через
-> №461 (`reason=PAYMENT`, `source=PAYMENT`), диалог оплаты и «Мои платежи» в «Настройках»,
-> Jest 67/705. Прод: `/billing/payments/my` → 401, вебхук при mock → ignored.
+> **ОБНОВЛЕНИЕ 19.12.2026 (после №465) — читать первым.**
+> `main` = HEAD после №465 (быстрый фикс: «Подсказки разделов» — переключатель в «Настройках»,
+> `utils/sectionIntro.ts`), дерево чистое (кроме `design/…`); `origin/main` синхронизирован.
+> Перед этим №464 — онлайн-оплата тарифа (Payment, mock/ЮKassa, вебхук; `PAYMENTS_ENABLED=false`),
+> Jest 67/705; прод `index-CGDisff4.js`.
 > Дальше: 1) включить `BILLING_ENFORCE=shadow` на Amvera (отчёт «Лимиты тарифов» в `/admin`);
-> 2) протестировать оплату с друзьями: `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=mock
-> PAYMENTS_ALLOW_MOCK=true`; 3) когда появится юрлицо — ключи ЮKassa + URL вебхука
-> `https://api.frame-app.ru/billing/webhooks/yookassa`; 4) №465 — оферта/чеки/возвраты, алерты админу.
+> 2) тест оплаты с друзьями: `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=mock PAYMENTS_ALLOW_MOCK=true`;
+> 3) юрлицо → ключи ЮKassa + вебхук `https://api.frame-app.ru/billing/webhooks/yookassa`;
+> 4) №466 — оферта/чеки/возвраты, алерты админу. Проверить тумблер подсказок на устройствах.
 > Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
 > Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >
