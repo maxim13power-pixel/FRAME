@@ -6,6 +6,9 @@
 //   node scripts/s3-versioning.js enable   # включить (PutBucketVersioning Status=Enabled)
 //   node scripts/s3-versioning.js test     # загрузка → перезапись → удаление → восстановление v1
 //   node scripts/s3-versioning.js cleanup [prefix]  # удалить все версии под префиксом (по умолчанию _selftest/)
+//   node scripts/s3-versioning.js lifecycle [status]        # правила жизненного цикла (старые версии)
+//   node scripts/s3-versioning.js lifecycle set [days]      # удалять нетекущие версии старше N дней (30)
+//   node scripts/s3-versioning.js lifecycle clear           # убрать правило lifecycle
 //
 // Включённое версионирование в Timeweb отключить нельзя (можно только приостановить).
 const { resolveRemoteConfig, createS3Client, loadEnvFile } = require('./backup-remote');
@@ -15,11 +18,14 @@ const argv = process.argv.slice(2);
 const command = (argv[0] || 'status').toLowerCase();
 const {
   CopyObjectCommand,
+  DeleteBucketLifecycleCommand,
   DeleteObjectsCommand,
   DeleteObjectCommand,
+  GetBucketLifecycleConfigurationCommand,
   GetBucketVersioningCommand,
   GetObjectCommand,
   ListObjectVersionsCommand,
+  PutBucketLifecycleConfigurationCommand,
   PutBucketVersioningCommand,
   PutObjectCommand,
 } = require('@aws-sdk/client-s3');
@@ -156,6 +162,60 @@ async function test() {
   }
 }
 
+async function lifecycleStatus() {
+  try {
+    const res = await client.send(new GetBucketLifecycleConfigurationCommand({ Bucket: bucket }));
+    const rules = res.Rules || [];
+    if (rules.length === 0) {
+      console.log(`бакет ${bucket}: lifecycle-правил нет`);
+      return;
+    }
+    console.log(`бакет ${bucket}: lifecycle-правил ${rules.length}`);
+    for (const rule of rules) {
+      console.log(
+        `  ${rule.ID || '-'}: ${rule.Status || '-'}, ` +
+          `NoncurrentDays=${rule.NoncurrentVersionExpiration?.NoncurrentDays ?? '-'}, ` +
+          `filter=${JSON.stringify(rule.Filter ?? rule.Prefix ?? {})}`,
+      );
+    }
+  } catch (e) {
+    if (e.name === 'NoSuchLifecycleConfiguration') {
+      console.log(`бакет ${bucket}: lifecycle не настроен`);
+      return;
+    }
+    throw e;
+  }
+}
+
+async function lifecycleSet(daysRaw) {
+  const days = Number(daysRaw || 30);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) {
+    throw new Error('срок lifecycle: целое число дней 1…3650');
+  }
+  await client.send(
+    new PutBucketLifecycleConfigurationCommand({
+      Bucket: bucket,
+      LifecycleConfiguration: {
+        Rules: [
+          {
+            ID: 'frame-noncurrent-versions',
+            Status: 'Enabled',
+            Filter: {},
+            NoncurrentVersionExpiration: { NoncurrentDays: days },
+          },
+        ],
+      },
+    }),
+  );
+  console.log(`бакет ${bucket}: lifecycle включён — нетекущие версии удаляются через ${days} дн.`);
+  await lifecycleStatus();
+}
+
+async function lifecycleClear() {
+  await client.send(new DeleteBucketLifecycleCommand({ Bucket: bucket }));
+  console.log(`бакет ${bucket}: lifecycle-правила удалены`);
+}
+
 (async () => {
   if (command === 'status') await status();
   else if (command === 'enable') await enable();
@@ -166,8 +226,14 @@ async function test() {
     console.log(
       `очистка ${prefix}: удалено ${res.deleted} (версий ${res.versions}, маркеров ${res.markers})`,
     );
+  } else if (command === 'lifecycle') {
+    const sub = (argv[1] || 'status').toLowerCase();
+    if (sub === 'status') await lifecycleStatus();
+    else if (sub === 'set') await lifecycleSet(argv[2]);
+    else if (sub === 'clear') await lifecycleClear();
+    else throw new Error(`неизвестная команда lifecycle ${sub} (status|set|clear)`);
   } else {
-    throw new Error(`неизвестная команда ${command} (status|enable|test|cleanup)`);
+    throw new Error(`неизвестная команда ${command} (status|enable|test|cleanup|lifecycle)`);
   }
 })().catch((e) => {
   console.error('❌', e.message);
