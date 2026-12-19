@@ -47,6 +47,8 @@ model User {
   // ⭐ №419: внешние авторизации (Яндекс ID, позже VK). Ключ — provider + providerUserId,
   // а не email: смена почты у провайдера не должна ломать вход.
   oauthAccounts          OAuthAccount[]
+  // ⭐ №460: прочитанные объявления (колокольчик на Главной)
+  announcementReads      AnnouncementRead[]
 }
 
 // ⭐ №419: связка «внешний провайдер → аккаунт FRAME».
@@ -980,4 +982,38 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+// ⭐ №460: объявления для «колокольчика» на Главной (акции, новости, новые версии).
+// Показываются пользователям, пока активны и не истёк срок; прочтение — отдельной строкой.
+model Announcement {
+  id          Int                @id @default(autoincrement())
+  title       String
+  body        String
+  /// Необязательная ссылка: внутренний путь (/...) или http(s)://
+  linkUrl     String?
+  startsAt    DateTime           @default(now())
+  expiresAt   DateTime?
+  isActive    Boolean            @default(true)
+  /// Кто создал (метка без FK — как в других журналах)
+  createdById Int?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  reads       AnnouncementRead[]
+
+  @@index([isActive, startsAt, expiresAt])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  id             Int          @id @default(autoincrement())
+  announcementId Int
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_reads")
 }

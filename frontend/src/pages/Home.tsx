@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Stack, LinearProgress, Chip, Button, ButtonBase,
-  CircularProgress, Alert, Divider,
+  CircularProgress, Alert, Divider, useMediaQuery, useTheme,
 } from '@mui/material';
 import HomeWorkIcon from '@mui/icons-material/HomeWork';
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
@@ -13,6 +13,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'; // ⭐ №231
 import EditIcon from '@mui/icons-material/Edit'; // ⭐ №231
 import { useAuth } from '../contexts/AuthContext';
+import NotificationsBell from '../components/NotificationsBell'; // ⭐ №460
 import { useMobileHeader } from '../contexts/MobileHeaderContext';
 import { useFeedback } from '../contexts/FeedbackContext'; // ⭐ №309: одобрение заявок
 import { fetchDashboardSummary, fetchNoPriceItems } from '../services/dashboardService';
@@ -111,8 +112,12 @@ const Home: React.FC = () => {
   const [requests, setRequests] = useState<AccessRequestData[]>([]);
   const [requestBusyId, setRequestBusyId] = useState<number | null>(null);
   const feedback = useFeedback();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  // ⭐ №460: колокольчик объявлений — на мобилке в шапке справа, на десктопе над «Расчёт по всем объектам»
+  const notificationsBell = useMemo(() => <NotificationsBell />, []);
 
-  useMobileHeader({ title: 'Главная' });
+  useMobileHeader({ title: 'Главная', trailing: isMobile ? notificationsBell : undefined });
 
   // Лента не критична для Главной: ошибки глотаем, дашборд показываем в любом случае
   const loadFeed = async () => {
@@ -316,6 +321,11 @@ const Home: React.FC = () => {
         </Alert>
       )}
      {/* ─── 1. HERO: ДЕНЬГИ (кликабельный → в Объекты) ─── */}
+    {!isMobile && (
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+        <NotificationsBell />
+      </Box>
+    )}
     <Paper
       onClick={() => navigate('/objects')}
       sx={{

@@ -3,9 +3,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -13,6 +15,11 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AnnouncementsService } from '../announcements/announcements.service';
+import {
+  CreateAnnouncementDto,
+  UpdateAnnouncementDto,
+} from '../announcements/dto/announcement.dto';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
 import { SetTariffDto } from './dto/set-tariff.dto';
@@ -20,7 +27,10 @@ import { SetTariffDto } from './dto/set-tariff.dto';
 @Controller('admin')
 @UseGuards(JwtAuthGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly announcements: AnnouncementsService,
+  ) {}
 
   /** GET /admin/stats — сколько пользователей, регистрации за 7/30 дней, активность, тарифы */
   @Get('stats')
@@ -43,5 +53,37 @@ export class AdminController {
     @Req() req: { user: { userId: number } },
   ) {
     return this.admin.setUserTariff(id, dto, req.user.userId);
+  }
+
+  /** GET /admin/announcements — все объявления (включая скрытые/истёкшие) */
+  @Get('announcements')
+  listAnnouncements() {
+    return this.announcements.listAll();
+  }
+
+  /** POST /admin/announcements — опубликовать объявление */
+  @Post('announcements')
+  createAnnouncement(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: CreateAnnouncementDto,
+    @Req() req: { user: { userId: number } },
+  ) {
+    return this.announcements.create(req.user.userId, dto);
+  }
+
+  /** PATCH /admin/announcements/:id — изменить объявление */
+  @Patch('announcements/:id')
+  updateAnnouncement(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: UpdateAnnouncementDto,
+  ) {
+    return this.announcements.update(id, dto);
+  }
+
+  /** DELETE /admin/announcements/:id — удалить объявление */
+  @Delete('announcements/:id')
+  removeAnnouncement(@Param('id', ParseIntPipe) id: number) {
+    return this.announcements.remove(id);
   }
 }

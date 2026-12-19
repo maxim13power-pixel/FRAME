@@ -64,6 +64,53 @@ export const fetchAdminUsers = async (
   return data;
 };
 
+export interface AdminAnnouncement {
+  id: number;
+  title: string;
+  body: string;
+  linkUrl: string | null;
+  startsAt: string;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdById: number | null;
+  createdAt: string;
+  updatedAt: string;
+  readCount: number;
+}
+
+export interface AdminAnnouncementPayload {
+  title: string;
+  body: string;
+  linkUrl?: string | null;
+  expiresAt?: string | null;
+  isActive?: boolean;
+}
+
+export const fetchAdminAnnouncements = async (): Promise<AdminAnnouncement[]> => {
+  const { data } = await api.get<AdminAnnouncement[]>('/admin/announcements');
+  return data;
+};
+
+export const createAdminAnnouncement = async (
+  payload: AdminAnnouncementPayload,
+): Promise<AdminAnnouncement> => {
+  const { data } = await api.post<AdminAnnouncement>('/admin/announcements', payload);
+  return data;
+};
+
+export const updateAdminAnnouncement = async (
+  id: number,
+  payload: Partial<AdminAnnouncementPayload>,
+): Promise<AdminAnnouncement> => {
+  const { data } = await api.patch<AdminAnnouncement>(`/admin/announcements/${id}`, payload);
+  return data;
+};
+
+export const deleteAdminAnnouncement = async (id: number): Promise<{ ok: boolean }> => {
+  const { data } = await api.delete<{ ok: boolean }>(`/admin/announcements/${id}`);
+  return data;
+};
+
 export const grantTariff = async (
   userId: number,
   code: TariffCode,

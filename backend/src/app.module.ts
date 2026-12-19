@@ -28,6 +28,7 @@ import { AlertsModule } from './common/alerts/alerts.module'; // ⭐ №396: а�
 import { TelemetryModule } from './telemetry/telemetry.module'; // ⭐ №396: ошибки из браузера
 import { BillingModule } from './billing/billing.module'; // ⭐ №404: тарифы и лимиты
 import { AdminModule } from './admin/admin.module'; // ⭐ №457: админка MVP
+import { AnnouncementsModule } from './announcements/announcements.module'; // ⭐ №460: объявления
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -60,6 +61,7 @@ import { AdminModule } from './admin/admin.module'; // ⭐ №457: админк�
     TelemetryModule, // ⭐ №396: приём ошибок из браузера
     BillingModule, // ⭐ №404: тарифы и лимиты (этап 0 — чтение)
     AdminModule, // ⭐ №457: админка MVP (только ADMIN)
+    AnnouncementsModule, // ⭐ №460: объявления для колокольчика
   ],
   controllers: [AppController],
   providers: [AppService],

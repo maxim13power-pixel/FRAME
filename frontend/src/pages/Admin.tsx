@@ -30,6 +30,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import { useMobileHeader } from '../contexts/MobileHeaderContext';
 import { useFeedback } from '../contexts/FeedbackContext';
 import { getApiErrorMessage } from '../utils/errors';
+import AnnouncementsAdminPanel from '../components/AnnouncementsAdminPanel'; // ⭐ №460
 import {
   fetchAdminStats,
   fetchAdminUsers,
@@ -261,6 +262,9 @@ const Admin: React.FC = () => {
           </>
         ) : null}
       </Stack>
+
+      <AnnouncementsAdminPanel />
+
       <Paper sx={{ p: 2, borderRadius: 2 }}>
         <Box
           component="form"
