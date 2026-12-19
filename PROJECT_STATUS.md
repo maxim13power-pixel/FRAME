@@ -7795,6 +7795,72 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
+## ⭐ №464 — ОНЛАЙН-ОПЛАТА ТАРИФА (ЮKassa-ready, MOCK ДЛЯ ТЕСТОВ) (19.12.2026)
+
+ЦЕЛЬ: полностью готовый платёжный контур — когда появится юрлицо и ключи ЮKassa, включение =
+две переменные окружения, без разработки. Пока всё за флагом `PAYMENTS_ENABLED=false`.
+
+БЭКЕНД:
+1. **Схема (миграция `20261219130233_payments`):** `Payment` (`userId`, `planCode`, `months`,
+   `amount` ₽, `currency`, `status PENDING|SUCCEEDED|CANCELED`, `provider MOCK|YOOKASSA`,
+   `providerPaymentId @unique`, `confirmationUrl`, `idempotencyKey @unique`, `grantId`,
+   `paidAt`, индексы `[userId, createdAt]`, `[status]`), enum `PaymentStatus`, `PaymentProvider`.
+2. **`src/payments`:**
+   - `payments.config.ts`: `PAYMENTS_ENABLED`, `PAYMENTS_PROVIDER` (mock|yookassa),
+     `PAYMENTS_ALLOW_MOCK` (mock в `NODE_ENV=production` запрещён без явного разрешения),
+     `YOOKASSA_SHOP_ID/SECRET_KEY`, `PAYMENTS_RETURN_URL`; `available` → UI-флаг;
+   - `POST /billing/payments` (JWT): только FOREMAN/TEAM, 1…60 мес; сумма = цена × месяцы;
+     идемпотентность по `idempotencyKey` (тот же payload → тот же платёж, другой → 409);
+     перед созданием — `previewTariff`: оплата **не сокращает** оплаченный период и не снимает
+     grandfather (иначе 409); при сбое ЮKassa платёж → CANCELED + аудит `payment_provider_failed`;
+   - `GET /billing/payments/my` — последние 20 платежей пользователя;
+   - `POST /billing/payments/:id/mock-confirm` — только mock-провайдер: PENDING → SUCCEEDED;
+   - `POST /billing/webhooks/yookassa` (публичный): телу не доверяем — статус перепроверяется
+     `GET /v3/payments/{id}`; повтор вебхука не даёт второй месяц;
+   - `markSucceeded`: атомарный `updateMany(PENDING→SUCCEEDED)` + грант через
+     `AdminService.setUserTariff` (`reason=PAYMENT`, `source=PAYMENT`, ключ `payment-<id>`,
+     `allowShorten+confirmEmail` как страховка от гонки), затем `payment.grantId = grant.id`;
+     если грант не успел создаться — повтор досоздаёт его (идемпотентно);
+   - `yookassa.client.ts`: создание платежа (redirect) и чтение статуса (Basic auth, ключи из env);
+   - `admin.setUserTariff(..., options?: { source?: 'MANUAL'|'PAYMENT' })` — оплаченные подписки
+     получают `Subscription.source = PAYMENT` (отличимо от ручной выдачи в отчётах);
+   - `/billing/summary` и `/billing/me` отдают `paymentsEnabled` и `paymentProvider`.
+3. **Тесты:** `payments.service.spec.ts` (+16: конфиг/запрет mock в prod, 503 без флага, сумма,
+   идемпотентность и 409, защита от сокращения/с grandfather, ЮKassa-клиент и сбой провайдера,
+   mock-confirm и повтор, вебхук с перепроверкой и повтором, досоздание гранта).
+
+ФРОНТ (`Настройки → Тариф и оплата`): если `paymentsEnabled` — кнопки «Подключить/Продлить»
+открывают диалог оплаты: сумма, кнопка «Оплатить» → платёж (для ЮKassa «Перейти к оплате» по
+`confirmationUrl`; для mock — «Я оплатил (тест)»), после успеха — сообщение и перезагрузка
+сводки; ниже списка тарифов — «Мои платежи» (последние 5 со статусами). Если `paymentsEnabled=false`
+— всё как в №462 (диалог заявки в поддержку).
+`.env.example`: блок `PAYMENTS_*` и `YOOKASSA_*`.
+
+ПРОВЕРКИ: `tsc --noEmit` be/fe 0, `tsc -b --force` 0, eslint изменённых файлов 0, `nest build` OK;
+Jest **67 сьютов / 705 тестов** (+1 сьют / +16 + 1 к summary); `vite build` 1м02.
+Живой прогон локально (3101, `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=mock`, юзер
+`pay464@local.test`, удалён): без токена POST → **401**; `summary` до: FREE,
+`paymentsEnabled=true, mock`; создание FOREMAN 2 мес → 201 `PENDING`, **998 ₽**, MOCK;
+повтор того же ключа → тот же id; другой тариф с тем же ключом → **409**; `mock-confirm` →
+**SUCCEEDED**, повтор → SUCCEEDED; `summary` после: **FOREMAN**, `source=PAYMENT`, `periodEnd=19.02.2027`
+(2 календарных месяца от 19.12.2026, конец суток МСК); `my` → 1 SUCCEEDED; вебхук при mock →
+`{ok:true, ignored:true}`.
+
+ДЕПЛОЙ `-App all -Fast`: прод `/billing/payments/my` без токена → **401**, `POST
+/billing/webhooks/yookassa` → 200 `{"ok":true,"ignored":true}` (провайдер mock — вебхук глушится),
+`/health` ok; бандл `index-D7wRJQrZ.js`, `Settings-D36pGHDR.js` (диалог «Я оплатил»),
+`billingService-4ACal_kn.js` (`billing/payments`, `mock-confirm`).
+
+ЧТОБЫ ВКЛЮЧИТЬ ПОЗЖЕ: на Amvera в backend задать `PAYMENTS_ENABLED=true`,
+`PAYMENTS_PROVIDER=yookassa`, `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`; в кабинете ЮKassa
+указать URL уведомлений `https://api.frame-app.ru/billing/webhooks/yookassa` (события
+`payment.succeeded`, `payment.canceled`). Для теста mock на проде — `PAYMENTS_PROVIDER=mock` +
+`PAYMENTS_ALLOW_MOCK=true` (осознанно, любые «оплаты» бесплатны).
+
+НЕ ПРОВЕРЕНО: визуальный вид диалога оплаты и «Мои платежи» на устройствах; реальный вызов
+ЮKassa (нет ключей) — только юнит-тесты клиента и вебхука. Оферта/чеки/возвраты — отдельно (№465+).
+
+
 ## ⭐ №463 — АДМИНКА: ОТЧЁТ «ЛИМИТЫ ТАРИФОВ» (ГОТОВНОСТЬ К ENFORCE) (19.12.2026)
 
 ЦЕЛЬ: перед включением `BILLING_ENFORCE` видеть «кого бы заблокировало» и список тех, кто уже сидит

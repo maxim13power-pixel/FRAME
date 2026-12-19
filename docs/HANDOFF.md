@@ -1029,6 +1029,23 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §286 — **онлайн-оплата тарифа, ЮKassa-ready + mock (№464, 19.12.2026)**: миграция `payments`
+  (`Payment`: planCode, months, amount ₽, status PENDING/SUCCEEDED/CANCELED, provider MOCK/YOOKASSA,
+  providerPaymentId, confirmationUrl, idempotencyKey, grantId, paidAt); `POST /billing/payments`
+  (идемпотентно, сумма = цена × месяцы, запрет сокращения срока/снятия grandfather через
+  previewTariff), `GET /billing/payments/my`, `POST /billing/payments/:id/mock-confirm` (только
+  mock), `POST /billing/webhooks/yookassa` (перепроверка статуса через API ЮKassa, повтор не даёт
+  второй месяц); выдача — через `setUserTariff(reason=PAYMENT, source=PAYMENT, ключ payment-<id>)`,
+  `markSucceeded` атомарно PENDING→SUCCEEDED и досоздаёт грант при сбое; `yookassa.client.ts`
+  (create + get status, Basic auth из env). Env: `PAYMENTS_ENABLED`, `PAYMENTS_PROVIDER`,
+  `PAYMENTS_ALLOW_MOCK` (mock запрещён в production без явного флага), `YOOKASSA_SHOP_ID/KEY`,
+  `PAYMENTS_RETURN_URL`; `/billing/summary` и `/billing/me` → `paymentsEnabled`, `paymentProvider`.
+  Фронт: в «Тариф и оплата» диалог оплаты (Оплатить → ЮKassa redirect / mock «Я оплатил (тест)»)
+  и блок «Мои платежи»; при выключенном флаге — прежняя заявка в поддержку. Тесты +16 (67/705);
+  живой прогон mock: 401 → 998 ₽ → PENDING → SUCCEEDED → Прораб до 19.02.2027, source=PAYMENT;
+  деплой: прод `index-D7wRJQrZ.js`, `billingService-4ACal_kn.js`, вебхук при mock → ignored.
+  Включение ЮKassa = `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=yookassa` + ключи + URL вебхука
+  `https://api.frame-app.ru/billing/webhooks/yookassa`.
 - §285 — **отчёт «Лимиты тарифов» в админке (№463, 19.12.2026)**: `GET /admin/limits?filter=over|near`
   (только ADMIN): факт/лимит по 7 метрикам, считается `BillingService.getUsage()` +
   `resolveEffectivePlan()` (истёк → лимиты FREE, PDF — текущий месяц МСК), кандидаты = владельцы

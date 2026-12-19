@@ -1,14 +1,15 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 19.12.2026 (после №463) — читать первым.**
-> `main` = HEAD после №463 (админка: отчёт «Лимиты тарифов» — факт/лимит, over/≥80%, чип режима
-> off/shadow/on), дерево чистое (кроме `design/…`); `origin/main` синхронизирован. Сделано:
-> `GET /admin/limits`, блок в `/admin` (таблица/карточки, кнопка «Выдать тариф»), 8 тестов,
-> Jest 66/689, прод `/admin/limits` → 401 без токена.
-> Дальше: 1) включить на Amvera `BILLING_ENFORCE=shadow` (лимиты считаются, не блокируют) →
-> через неделю `on`; 2) №464 — ЮKassa-ready платёжный контур (Payment, вебхук, mock-провайдер,
-> `PAYMENTS_ENABLED=false` пока нет ключей); 3) алерты админу (истечение/оплаты). Проверить блок
-> «Лимиты тарифов» в `/admin` на прод-устройствах.
+> **ОБНОВЛЕНИЕ 19.12.2026 (после №464) — читать первым.**
+> `main` = HEAD после №464 (онлайн-оплата тарифа: `Payment`, mock/ЮKassa, вебхук; всё за
+> `PAYMENTS_ENABLED=false`), дерево чистое (кроме `design/…`); `origin/main` синхронизирован.
+> Сделано: `/billing/payments` (create/my/mock-confirm) + `/billing/webhooks/yookassa`, выдача через
+> №461 (`reason=PAYMENT`, `source=PAYMENT`), диалог оплаты и «Мои платежи» в «Настройках»,
+> Jest 67/705. Прод: `/billing/payments/my` → 401, вебхук при mock → ignored.
+> Дальше: 1) включить `BILLING_ENFORCE=shadow` на Amvera (отчёт «Лимиты тарифов» в `/admin`);
+> 2) протестировать оплату с друзьями: `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=mock
+> PAYMENTS_ALLOW_MOCK=true`; 3) когда появится юрлицо — ключи ЮKassa + URL вебхука
+> `https://api.frame-app.ru/billing/webhooks/yookassa`; 4) №465 — оферта/чеки/возвраты, алерты админу.
 > Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
 > Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >
