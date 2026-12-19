@@ -1,14 +1,14 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 19.12.2026 (после №458) — читать первым.**
-> `main` = HEAD после №458 (внесерверный бэкап S3, versioning, Cron Job, restore drill), дерево
-> чистое (кроме `design/…`). **Готово:** `--upload` в S3 (`backups/`), versioning бакета включён и
-> проверен (`s3:versioning`), Cron Job `frame-backup-cron` (remote `amvera-backup`, cron `0 3 * * *`,
-> FORBID, env `DATABASE_URL`+`S3_*`) — первый прод-бэкап `backups/2026-12-19_09-01/` (дамп 263 КБ +
-> фото 7,54 МБ/130 объектов), прод-restore drill из S3 в `postgres:17-alpine` ✅ (37 таблиц, 865 мс).
-> Расписание возвращено на `0 3 * * *`; тестовые дубли `09-02…09-06` удалены (остался `09-01`).
-> Дальше: sweep «сирот» в S3, TTL DNS в reg.ru (86400 → 300), lifecycle старых версий S3; «корзина»
-> фото отложена.
+> **ОБНОВЛЕНИЕ 19.12.2026 (после №459) — читать первым.**
+> `main` = HEAD после №459 (бэкапы S3 + versioning + Cron Job + sweep сирот), дерево чистое
+> (кроме `design/…`); `origin/main` синхронизирован (push разрешён владельцем).
+> **Готово:** `--upload` в S3 (`backups/`), versioning бакета включён и проверен, Cron Job
+> `frame-backup-cron` (`0 3 * * *`, FORBID, env `DATABASE_URL`+`S3_*`) — прод-бэкап
+> `backups/2026-12-19_09-01/`, прод-restore drill из S3 ✅ (37 таблиц, 865 мс), sweep сирот S3
+> (удалено 22 объекта от удалённого объекта 1115; теперь 108 = 108, сирот 0).
+> Осталось владельцу: TTL DNS в reg.ru — `frame-app.ru A` и `api.frame-app.ru CNAME` 86400 → 300.
+> Дальше: lifecycle старых версий S3 (`NoncurrentVersionExpiration`); «корзина» фото отложена.
 > Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
 > Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >

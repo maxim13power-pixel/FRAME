@@ -1029,6 +1029,12 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §281 — **sweep «сирот» S3 и TTL DNS (№459, 19.12.2026)**: sweep выполнен по копии прод-БД (дамп
+  `09-01` в temp `postgres:17-alpine`): 130 объектов / 108 ключей → 22 сироты (1,34 МБ) в
+  `accounts/1064/objects/1115/`; по БД объекта 1115 нет (удалён), потерянных 0 → `--prune` удалил 22,
+  повторно 108 = 108, сирот 0, потерянных 0. TTL DNS по `ns1.reg.ru`: `frame-app.ru A` и
+  `api.frame-app.ru CNAME` — 86400; владельцу сменить на 300 в reg.ru и проверить. Дальше: lifecycle
+  старых версий S3; корзина фото отложена.
 - §280 — **бэкапы: внесерверная копия в S3 + Cron Job (№458, часть 1, 18.12.2026)**: `db-backup.js`
   получил `--upload`/`BACKUP_UPLOAD=1` (`backup-remote.js`): дамп + фото + sha256 + `manifest.json`
   в S3 `backups/<stamp>/`, сверка `HeadObject`, ротация `BACKUP_KEEP_REMOTE` (14); `backups/` не
