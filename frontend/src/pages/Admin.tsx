@@ -287,7 +287,7 @@ const Admin: React.FC = () => {
     setTariffUser(user);
     setTariffCode(user.plan.code === 'FREE' ? 'FOREMAN' : user.plan.code);
     setTariffReason(defaultReason);
-    setTariffDuration(defaultReason === 'SUPPORT' ? '7' : '1');
+    setTariffDuration('1');
     setTariffNote('');
     setTariffBaseOverride(null);
     setTariffPreview(null);
