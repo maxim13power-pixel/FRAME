@@ -7795,6 +7795,71 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
+## ⭐ №461 — АДМИНКА: ВЫДАЧА/ПРОДЛЕНИЕ ТАРИФА 2.0, ОСНОВАНИЕ, GUARD, «ТРЕБУЕТ ВНИМАНИЯ» (19.12.2026)
+
+ОСНОВАНИЕ: планёрка — ЮKassa регистрируется только на юрлицо, поэтому ручной биллинг в `/admin`
+должен быть готов к реальным пилотам; владелец подтвердил правила базы/оснований/FREE/guard.
+
+ЧТО СДЕЛАНО:
+1. **БД (миграция `20261219111306_subscription_grants`)**: `SubscriptionGrant` (userId, planCode,
+   duration, durationUnit, reason, reasonNote, base, previousPlanCode/previousPeriodEnd,
+   newPeriodEnd, idempotencyKey unique, payloadHash, createdById) + enum `GrantReason`
+   (PAYMENT/PILOT/COMPENSATION/SUPPORT), `GrantBase` (NOW/EXPIRE), `GrantDurationUnit` (MONTH/DAY).
+2. **Правила (`backend/src/admin/tariff-rules.ts`)**:
+   - календарные месяцы с клампом (`31.01 + 1 мес → 28/29.02`), дни для Поддержки; срок всегда
+     `23:59:59.999 МСК`; остаток/сгоревшие дни — по календарным дням МСК;
+   - база по умолчанию: Оплата того же активного оплаченного тарифа (последняя выдача — Оплата) →
+     от `periodEnd`; подарки (Пилот/Компенсация/Поддержка) поверх активного оплаченного → от
+     `periodEnd` (оплаченные дни не сгорают); иначе — от сегодня; `EXPIRE` доступна только для того
+     же активного платного тарифа;
+   - `POST /admin/users/:id/tariff/preview` — «было → станет», `base`, `canExpire`, `defaultBase`,
+     `remainingDays`, `lostDays`, `needsConfirm`, `warnings` (смена тарифа, пилот >2 мес, grandfather);
+   - `POST /admin/users/:id/tariff`: `reason`, `duration`, `durationUnit`, `reasonNote` (Оплата и
+     Компенсация — обязательна, ≤120); Поддержка — только дни 1…14; FREE — отмена без
+     основания/срока, причина обязательна, аудит `tariff_cancel` + `burnedDays`;
+   - **guard 409** (`requiresEmailConfirm`): сокращение срока при активной оплате
+     (`SHORTEN_REQUIRED`), снятие grandfather (`GRANDFATHER_REMOVAL`), FREE поверх оплаты
+     (`CANCEL_CONFIRM_REQUIRED`); обход — `allowShorten: true` + `confirmEmail` (email или id);
+   - **идемпотентность**: `idempotencyKey` + `payloadHash`; тот же ключ+payload → тот же результат
+     (`idempotent: true`), другой payload → 409 `IDEMPOTENCY_MISMATCH`; транзакция «grant +
+     Subscription upsert», перехват `P2002`;
+   - `AuditLog`: было → стало, основание, комментарий, база/baseDate, newPeriodEnd, lostDays,
+     `burnedDays` у отмены;
+   - `GET /admin/users?attention=`: фильтры `expiring7/14/30`, `expired`, `noObjects`,
+     `inactive14/30` + счётчики `attention` в ответе; в элементе тарифа — `reason`/`reasonNote`
+     последней выдачи.
+3. **Фронт (`Admin.tsx`, `adminService.ts`)**: новый диалог «Выдать / продлить тариф»: тариф,
+   основание, срок (месяцы; дни для Поддержки — переключаются по основанию), комментарий, радио
+   базы (дефолт из preview, `EXPIRE` недоступна при смене тарифа), предпросмотр «Было → Станет» с
+   предупреждениями, typed-confirm (ввод email/ID) при `needsConfirm`/409; при правке полей — новый
+   ключ идемпотентности. В «Пользователях» — чипы «Требует внимания (N)» с фильтрами, подписи
+   «до ДД.ММ.ГГГГ (МСК) · основание», кнопка «Продлить / изменить»; после успеха — тост и
+   обновление сводки/списка.
+4. **Тесты**: `tariff-rules.spec.ts` (кламп/високосный/дни/МСК, остаток, база, canBaseExpire),
+   `admin-tariff.spec.ts` (валидации, выдача, продление, подарок поверх оплаты, пилот→оплата guard,
+   typed-confirm, FREE-отмена + аудит, идемпотентность/mismatch, preview), обновлён
+   `admin.service.spec.ts` (фильтры/attention/основание).
+
+ПРОВЕРКИ: `npx tsc --noEmit` backend 0 и frontend 0; `npx tsc -b --force` frontend 0; eslint
+изменённых файлов 0; Jest **64 сьюта / 676 тестов** (+2 сьюта / +18 тестов); `vite build` 1 мин 23 с
+(`index-kbVdptBA.js`). Живой прогон на локальном бэкенде `:3101` (временные `*@local.test`, после
+уборка `left 0`): PAYMENT без № → 400; выдача PAYMENT 1 мес (`NOW`) → `19.01.2027`; продление
+PAYMENT 1 мес → `base=EXPIRE`, `19.02.2027`; SUPPORT 7 дн. поверх оплаты → `base=EXPIRE`,
+`26.02.2027`; FREE без подтверждения → 409 `CANCEL_CONFIRM_REQUIRED` (`lostDays=69`), с
+`allowShorten+confirmEmail` → `action=CANCEL`, план FREE; повтор того же ключа+payload →
+`idempotent=true`, срок тот же; другой payload с тем же ключом → 409 `IDEMPOTENCY_MISMATCH`; фильтр
+`attention=noObjects` → 1 пользователь; в БД 5 записей `subscription_grants` (4 GRANT + 1 FREE) и
+аудит `tariff_change ×4 / tariff_cancel ×1`.
+Деплой `-App all -Fast`: be `8fb82ca`; первый fe-билд (`18dbf3b`) не собрался из-за `tsc -b` в
+`Admin.tsx` (лишнее сравнение `defaultReason === 'SUPPORT'` — тип сужен до `PAYMENT|PILOT`) →
+исправлено `b4cd705`, передеплой `-App fe -Fast` (fe `a719350`). Прод: `index-BVvaSFqw.js`, чанк
+`Admin-C0EJwkNk.js` (28,6 КБ, есть `tariff/preview`), `/admin/users/1/tariff/preview` и
+`/admin/users?attention=expiring7` без токена → **401**.
+
+НЕ ПРОВЕРЕНО: визуальный диалог/чипы/typed-confirm на проде глазами (владелец может проверить на
+своём/тестовом аккаунте); сценарий с реальным кликом на телефоне.
+
+
 ## ⭐ №460 — ГЛАВНАЯ: КОЛОКОЛЬЧИК ОБЪЯВЛЕНИЙ + АДМИНКА (19.12.2026)
 
 ЗАПРОС ВЛАДЕЛЬЦА (планёрка): колокольчик в мобильной шапке справа от «Главная» и на вебке над

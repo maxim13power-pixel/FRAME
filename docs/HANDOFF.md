@@ -1029,6 +1029,18 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §283 — **админка: выдача/продление тарифа 2.0 + фильтры внимания (№461, 19.12.2026)**:
+  миграция `subscription_grants` (+ enum reason/base/unit); `tariff-rules.ts` — календарные месяцы с
+  клампом, конец дня МСК, база «оплата-продление»/подарки от `periodEnd`, guard 409
+  (shorten/grandfather/FREE) с `allowShorten+confirmEmail`, идемпотентность key+payloadHash
+  (mismatch 409), FREE — отмена (`tariff_cancel`, `burnedDays`), Поддержка днями 1–14, обязательные
+  комментарии Оплата/Компенсация; `POST /admin/users/:id/tariff/preview`,
+  `GET /admin/users?attention=` (expiring/expired/noObjects/inactive + счётчики), основание в списке.
+  UI: диалог с preview/радио базы/typed-confirm, чипы «Требует внимания». Проверки: `tsc --noEmit`
+  + `tsc -b` 0, eslint 0, Jest 64/676 (+18), build 1м23, живой API-прогон (продление EXPIRE, подарок
+  поверх оплаты, FREE confirm, идемпотентность), деплой `-App all -Fast` (be `8fb82ca`, fe
+  `a719350` после фикса `b4cd705`). Прод `index-BVvaSFqw.js`, `Admin-C0EJwkNk.js`, preview без токена
+  → 401. Не проверен визуальный диалог на проде глазами.
 - §282 — **колокольчик объявлений на Главной + админка (№460, 19.12.2026)**: Prisma-миграция
   `announcements` / `announcement_reads`; API `GET /announcements/active` (активные по сроку + read/unread),
   `POST /announcements/read-all`, `POST /announcements/:id/read`; в `/admin/announcements` —
