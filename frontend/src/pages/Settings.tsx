@@ -4,7 +4,7 @@ import { useBackNavigation } from '../hooks/useBackNavigation';
 import {
   Box, Typography, Paper, Stack, FormControlLabel, Checkbox, Avatar,
   Button, Divider, Modal, Alert, Chip, TextField, CircularProgress,
-  List, ListItemButton, ListItemIcon, ListItemText,
+  List, ListItem, ListItemButton, ListItemIcon, ListItemText, Switch,
   IconButton, useMediaQuery, useTheme,
   Accordion, AccordionSummary, AccordionDetails,
 } from '@mui/material';
@@ -30,8 +30,8 @@ import { useMobileHeader } from '../contexts/MobileHeaderContext';
 import { ALL_BOTTOM_TABS, getBottomNavConfig, DEFAULT_BOTTOM_TABS } from '../components/BottomNav';
 import { useAuth } from '../contexts/AuthContext';
 import { useFeedback } from '../contexts/FeedbackContext';
-// ⭐ №179: сброс одноразовых подсказок разделов
-import { resetAllIntros } from '../components/SectionIntro';
+// ⭐ №179/№465: переключатель одноразовых подсказок разделов
+import { isIntrosEnabled, setIntrosEnabled } from '../utils/sectionIntro';
 import { exportMyData, deleteMyAccount, updateMyProfile } from '../services/usersService';
 import { fetchMyAccess } from '../services/accessService';
 import type { MyAccess } from '../services/accessService';
@@ -63,6 +63,8 @@ const goBack = useBackNavigation('/');
   useMobileHeader({ title: 'Настройки', onBack: goBack });
 
   const [selected, setSelected] = useState<string[]>(() => getBottomNavConfig());
+  // ⭐ №179/№465: переключатель «Подсказки разделов» (вкл — показываются, выкл — скрыты везде)
+  const [introsEnabled, setIntrosEnabledState] = useState<boolean>(() => isIntrosEnabled());
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   // ⭐ №451: объекты, где пользователь — единственный админ с другими участниками
   const [deleteBlocking, setDeleteBlocking] = useState<{ id: number; name: string }[]>([]);
@@ -644,18 +646,37 @@ const goBack = useBackNavigation('/');
             <ListItemText primary="Помощь" />
             <ChevronRightIcon sx={{ color: 'text.secondary' }} />
           </ListItemButton>
-          {/* ⭐ №179: вернуть одноразовые подсказки разделов */}
-          <ListItemButton
-            onClick={() => {
-              const count = resetAllIntros();
-              notify(count > 0 ? `Подсказки снова включены: ${count}` : 'Подсказки и так включены');
-            }}
-            sx={{ borderRadius: 1 }}
-          >
-            <ListItemIcon sx={{ minWidth: 36 }}><InfoIcon sx={{ color: '#1976d2' }} /></ListItemIcon>
-            <ListItemText primary="Показать подсказки разделов снова" />
-            <ChevronRightIcon sx={{ color: 'text.secondary' }} />
-          </ListItemButton>
+          {/* ⭐ №179/№465: «Подсказки разделов» — переключатель вместо кнопки сброса */}
+          <ListItem sx={{ borderRadius: 1, pr: 0.5 }}>
+            <ListItemIcon sx={{ minWidth: 36 }}>
+              <InfoIcon sx={{ color: '#1976d2' }} />
+            </ListItemIcon>
+            <ListItemText
+              primary="Подсказки разделов"
+              secondary={
+                introsEnabled
+                  ? 'Показываются при первом входе в раздел'
+                  : 'Скрыты во всех разделах'
+              }
+            />
+            <Switch
+              edge="end"
+              checked={introsEnabled}
+              onChange={(event) => {
+                const next = event.target.checked;
+                const count = setIntrosEnabled(next);
+                setIntrosEnabledState(next);
+                notify(
+                  next
+                    ? count > 0
+                      ? `Подсказки включены: ${count}`
+                      : 'Подсказки включены'
+                    : 'Подсказки скрыты во всех разделах',
+                );
+              }}
+              inputProps={{ 'aria-label': 'Подсказки разделов' }}
+            />
+          </ListItem>
         </List>
       </Paper>
 
