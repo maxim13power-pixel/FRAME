@@ -12,6 +12,10 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   LinearProgress,
   MenuItem,
@@ -23,9 +27,11 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import TelegramIcon from '@mui/icons-material/Telegram';
 import { useAuth } from '../contexts/AuthContext';
 import { getApiErrorMessage } from '../utils/errors';
-import { SUPPORT_EMAIL } from '../utils/contacts';
+import { SUPPORT_EMAIL, TELEGRAM_URL } from '../utils/contacts';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { fetchBillingMe, fetchBillingPlans } from '../services/billingService';
 import type { BillingPlanLimits, BillingSnapshot } from '../services/billingService';
@@ -101,6 +107,9 @@ const TariffSettings: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [months, setMonths] = useState('1');
+  const [request, setRequest] = useState<{ plan: BillingPlanLimits; action: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -126,9 +135,8 @@ const TariffSettings: React.FC = () => {
     void load(true);
   }, { minIntervalMs: 60_000 });
 
-  const requestHref = (plan: BillingPlanLimits, action: string) => {
-    const subject = `${action} тариф FRAME: ${plan.name}`;
-    const body = [
+  const requestText = (plan: BillingPlanLimits, action: string) =>
+    [
       'Здравствуйте!',
       '',
       `Прошу ${action.toLowerCase()} тариф «${plan.name}» на ${months} мес.`,
@@ -137,7 +145,41 @@ const TariffSettings: React.FC = () => {
       '',
       'Спасибо!',
     ].join('\n');
-    return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  const requestHref = (plan: BillingPlanLimits, action: string) => {
+    const subject = `${action} тариф FRAME: ${plan.name}`;
+    return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+      requestText(plan, action),
+    )}`;
+  };
+
+  const openRequest = (plan: BillingPlanLimits, action: string) => {
+    setCopied(false);
+    setCopyError('');
+    setRequest({ plan, action });
+  };
+
+  const copyRequest = async () => {
+    if (!request) return;
+    const text = requestText(request.plan, request.action);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      setCopied(true);
+      setCopyError('');
+    } catch {
+      setCopyError('Не удалось скопировать — выделите текст письма и скопируйте вручную.');
+    }
   };
 
   const currentCode = snapshot?.plan.code;
@@ -205,12 +247,6 @@ const TariffSettings: React.FC = () => {
                 </Typography>
               )}
             </Box>
-
-            {!snapshot.enforced && (
-              <Alert severity="info">
-                Лимиты показаны справочно: ограничения пока не блокируют работу.
-              </Alert>
-            )}
 
             <Box
               sx={{
@@ -335,8 +371,7 @@ const TariffSettings: React.FC = () => {
                         size="small"
                         variant={current ? 'contained' : 'outlined'}
                         startIcon={<MailOutlineIcon />}
-                        component="a"
-                        href={requestHref(plan, current ? 'Продлить' : 'Подключить')}
+                        onClick={() => openRequest(plan, current ? 'Продлить' : 'Подключить')}
                         sx={{ mt: 'auto' }}
                       >
                         {current ? 'Продлить' : 'Запросить переход'}
@@ -352,12 +387,86 @@ const TariffSettings: React.FC = () => {
             </Box>
 
             <Typography variant="caption" color="text.secondary">
-              Онлайн-оплата подключается. Пока тариф меняет или продлевает администратор: кнопка
-              откроет письмо в поддержку с выбранным тарифом и сроком.
+              Онлайн-оплата подключается. Пока тариф включает администратор: нажмите на тариф —
+              покажем готовый текст заявки, его можно скопировать или отправить в поддержку.
             </Typography>
           </Stack>
         ) : null}
       </AccordionDetails>
+
+      <Dialog
+        open={!!request}
+        onClose={() => setRequest(null)}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={{ sx: { borderRadius: 2, mx: { xs: 1.5, sm: 'auto' } } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
+          {request ? `${request.action} тариф «${request.plan.name}»` : 'Заявка на тариф'}
+        </DialogTitle>
+        <DialogContent>
+          {request && (
+            <Stack spacing={1.5}>
+              <Typography variant="body2">
+                Срок: <b>{months} мес.</b>
+                {request.plan.priceMonthly > 0 && (
+                  <>
+                    {' '}
+                    · к оплате <b>{fmtNumber(request.plan.priceMonthly * Number(months))} ₽</b>
+                  </>
+                )}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Отправьте заявку в поддержку — администратор включит тариф после оплаты. Ниже
+                готовый текст письма:
+              </Typography>
+              <Paper
+                variant="outlined"
+                sx={{ p: 1.5, borderRadius: 2, bgcolor: 'grey.50', whiteSpace: 'pre-line' }}
+              >
+                <Typography variant="body2">{requestText(request.plan, request.action)}</Typography>
+              </Paper>
+              {copyError && (
+                <Typography variant="caption" color="error.main">
+                  {copyError}
+                </Typography>
+              )}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
+          <Button
+            startIcon={<ContentCopyIcon />}
+            onClick={() => void copyRequest()}
+            disabled={!request}
+          >
+            {copied ? 'Скопировано' : 'Скопировать текст'}
+          </Button>
+          {request && (
+            <>
+              <Button
+                component="a"
+                href={requestHref(request.plan, request.action)}
+                startIcon={<MailOutlineIcon />}
+              >
+                Открыть письмо
+              </Button>
+              <Button
+                component="a"
+                href={TELEGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                startIcon={<TelegramIcon />}
+              >
+                Telegram
+              </Button>
+            </>
+          )}
+          <Button onClick={() => setRequest(null)} sx={{ ml: { sm: 'auto' } }}>
+            Закрыть
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Accordion>
   );
 };
