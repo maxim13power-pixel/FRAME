@@ -1029,6 +1029,17 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §285 — **отчёт «Лимиты тарифов» в админке (№463, 19.12.2026)**: `GET /admin/limits?filter=over|near`
+  (только ADMIN): факт/лимит по 7 метрикам, считается `BillingService.getUsage()` +
+  `resolveEffectivePlan()` (истёк → лимиты FREE, PDF — текущий месяц МСК), кандидаты = владельцы
+  объектов / платный тариф / израсходованы PDF; `over[]`, `near[]` (≥80%), `maxPercent`, сортировка
+  «сначала превысившие»; ответ `{mode, filter, now, counts{total,over,near,ok}, items}`; только
+  агрегаты (без password/token/phone). `AdminModule` → `BillingModule`. Фронт `/admin`: блок «Лимиты
+  тарифов» — чип режима (`off/shadow/on`), фильтры Все/Превышен/≥80%, таблица (десктоп) и карточки
+  (мобилка), кнопка «Выдать тариф» → существующий диалог №461. Тесты `admin-limits.spec` (+8);
+  Jest 66/689; живой прогон 401/403/200; деплой `-App all -Fast`: прод `/admin/limits` → 401,
+  бандл `index-oSD-KGpD.js`, `Admin-1DoBKrYA.js`. Дальше: включить `BILLING_ENFORCE=shadow` на
+  Amvera, через неделю — `on`; затем №464 (ЮKassa-ready платежи с mock-провайдером).
 - §284 — **тариф в «Настройках» + чип тарифа в меню (№462, 19.12.2026)**: `GET /billing/summary`
   (лёгкая сводка без usage; истёк/CANCELED/без подписки → «Старт»), `GET /billing/plans` (публичные
   тарифы без служебных полей), `billing.summary.spec` (+5). Фронт: `TariffChip` под именем/email в
