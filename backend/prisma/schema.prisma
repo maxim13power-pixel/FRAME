@@ -49,6 +49,8 @@ model User {
   oauthAccounts          OAuthAccount[]
   // ⭐ №460: прочитанные объявления (колокольчик на Главной)
   announcementReads      AnnouncementRead[]
+  // ⭐ №461: история ручных выдач/отмен тарифа (основание, срок, идемпотентность)
+  subscriptionGrants     SubscriptionGrant[]
 }
 
 // ⭐ №419: связка «внешний провайдер → аккаунт FRAME».
@@ -1016,4 +1018,46 @@ model AnnouncementRead {
   @@unique([announcementId, userId])
   @@index([userId])
   @@map("announcement_reads")
+}
+
+// ⭐ №461: ручная выдача/отмена тарифа из админки — история, основание, идемпотентность.
+// Для paid-выдачи: planCode FOREMAN/TEAM, reason/duration/durationUnit/base/newPeriodEnd заполнены.
+// Для отмены (FREE): planCode FREE, duration/base/reason = NULL, reasonNote обязателен.
+enum GrantReason {
+  PAYMENT
+  PILOT
+  COMPENSATION
+  SUPPORT
+}
+
+enum GrantBase {
+  NOW
+  EXPIRE
+}
+
+enum GrantDurationUnit {
+  MONTH
+  DAY
+}
+
+model SubscriptionGrant {
+  id                 Int                @id @default(autoincrement())
+  userId             Int
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planCode           PlanCode
+  duration           Int?
+  durationUnit       GrantDurationUnit?
+  reason             GrantReason?
+  reasonNote         String?
+  base               GrantBase?
+  previousPlanCode   PlanCode?
+  previousPeriodEnd  DateTime?
+  newPeriodEnd       DateTime?
+  idempotencyKey     String             @unique
+  payloadHash        String
+  createdById        Int
+  createdAt          DateTime           @default(now())
+
+  @@index([userId, createdAt])
+  @@map("subscription_grants")
 }

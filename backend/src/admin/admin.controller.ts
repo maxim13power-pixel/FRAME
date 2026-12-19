@@ -22,7 +22,7 @@ import {
 } from '../announcements/dto/announcement.dto';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
-import { SetTariffDto } from './dto/set-tariff.dto';
+import { PreviewTariffDto, SetTariffDto } from './dto/set-tariff.dto';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, AdminGuard)
@@ -38,13 +38,27 @@ export class AdminController {
     return this.admin.getStats();
   }
 
-  /** GET /admin/users?search=&page= — пользователи (без паролей и токенов) */
+  /** GET /admin/users?search=&page=&attention= — пользователи (без паролей и токенов) */
   @Get('users')
-  users(@Query('search') search?: string, @Query('page') page?: string) {
-    return this.admin.listUsers({ search, page });
+  users(
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('attention') attention?: string,
+  ) {
+    return this.admin.listUsers({ search, page, attention });
   }
 
-  /** POST /admin/users/:id/tariff — ручная выдача тарифа (code + срок) */
+  /** POST /admin/users/:id/tariff/preview — предпросмотр «было → станет» */
+  @Post('users/:id/tariff/preview')
+  previewTariff(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: PreviewTariffDto,
+  ) {
+    return this.admin.previewTariff(id, dto);
+  }
+
+  /** POST /admin/users/:id/tariff — ручная выдача/продление/отмена тарифа */
   @Post('users/:id/tariff')
   setTariff(
     @Param('id', ParseIntPipe) id: number,

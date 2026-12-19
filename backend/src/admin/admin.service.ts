@@ -1,17 +1,64 @@
 // backend/src/admin/admin.service.ts
-// ⭐ №457: админка MVP — сводка, список пользователей, ручная выдача тарифа.
+// ⭐ №457/№461: админка — сводка, пользователи, ручная выдача/продление/отмена тарифа.
 // Никаких паролей/токенов/телефонов наружу не отдаём.
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PlanCode, Prisma, Subscription } from '@prisma/client';
+import {
+  GrantBase,
+  GrantDurationUnit,
+  GrantReason,
+  PlanCode,
+  Prisma,
+  Subscription,
+} from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { TARIFF_CODES } from './dto/set-tariff.dto';
+import {
+  PreviewTariffDto,
+  SetTariffDto,
+  TARIFF_CODES,
+} from './dto/set-tariff.dto';
+import {
+  TariffDurationUnit,
+  TariffReason,
+  TariffState,
+  canBaseExpire,
+  computeNewPeriodEnd,
+  defaultBase,
+  diffMskDays,
+  isActivePaidPlan,
+  remainingDays,
+} from './tariff-rules';
 
 export const ADMIN_USERS_PAGE_SIZE = 20;
+
+const PAID_PLANS: PlanCode[] = ['FOREMAN', 'TEAM'];
+const ATTENTION_VALUES = [
+  'expiring7',
+  'expiring14',
+  'expiring30',
+  'expired',
+  'noObjects',
+  'inactive14',
+  'inactive30',
+] as const;
+export type AttentionFilter = (typeof ATTENTION_VALUES)[number];
+
+function parseAttention(raw?: string): AttentionFilter | null {
+  const value = (raw ?? '').trim();
+  return (ATTENTION_VALUES as readonly string[]).includes(value)
+    ? (value as AttentionFilter)
+    : null;
+}
+
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
 
 type SubForResolve = Pick<
   Subscription,
@@ -114,20 +161,123 @@ export class AdminService {
     };
   }
 
-  /** GET /admin/users?search=&page= — страница пользователей с тарифом и активностью. */
-  async listUsers(params: { search?: string; page?: unknown } = {}) {
+  /** ID пользователей, у которых была активность (фиксация/аудит/фото) после cutoff. */
+  private async activeUserIdsSince(cutoff: Date): Promise<Set<number>> {
+    const [fixes, audits, photos] = await Promise.all([
+      this.prisma.materialFix.groupBy({
+        by: ['userId'],
+        where: { createdAt: { gte: cutoff }, userId: { not: null } },
+      }),
+      this.prisma.auditLog.groupBy({
+        by: ['actorId'],
+        where: { createdAt: { gte: cutoff } },
+      }),
+      this.prisma.materialPhoto.groupBy({
+        by: ['createdById'],
+        where: { createdAt: { gte: cutoff }, createdById: { not: null } },
+      }),
+    ]);
+    const ids = new Set<number>();
+    for (const row of fixes) if (row.userId != null) ids.add(row.userId);
+    for (const row of audits) ids.add(row.actorId);
+    for (const row of photos)
+      if (row.createdById != null) ids.add(row.createdById);
+    return ids;
+  }
+
+  /** Условие фильтра «Требует внимания». */
+  private attentionWhere(
+    filter: AttentionFilter,
+    now: Date,
+    active14: Set<number>,
+    active30: Set<number>,
+  ): Prisma.UserWhereInput {
+    const paidSub = {
+      grandfather: false,
+      status: { not: 'CANCELED' as const },
+      planCode: { in: PAID_PLANS },
+    };
+    switch (filter) {
+      case 'expiring7':
+        return {
+          subscription: {
+            ...paidSub,
+            periodEnd: { gt: now, lte: addDays(now, 7) },
+          },
+        };
+      case 'expiring14':
+        return {
+          subscription: {
+            ...paidSub,
+            periodEnd: { gt: now, lte: addDays(now, 14) },
+          },
+        };
+      case 'expiring30':
+        return {
+          subscription: {
+            ...paidSub,
+            periodEnd: { gt: now, lte: addDays(now, 30) },
+          },
+        };
+      case 'expired':
+        return { subscription: { ...paidSub, periodEnd: { lte: now } } };
+      case 'noObjects':
+        return {
+          objectAccesses: { none: { role: 'CUSTOMER', revokedAt: null } },
+        };
+      case 'inactive14':
+        return { id: { notIn: [...active14] } };
+      default:
+        return { id: { notIn: [...active30] } };
+    }
+  }
+
+  /** GET /admin/users?search=&page=&attention= — страница пользователей с тарифом и активностью. */
+  async listUsers(
+    params: { search?: string; page?: unknown; attention?: string } = {},
+  ) {
     const now = new Date();
     const page = parsePage(params.page);
     const search = (params.search ?? '').trim();
+    const attention = parseAttention(params.attention);
 
-    const where: Prisma.UserWhereInput = search
-      ? {
-          OR: [
-            { email: { contains: search, mode: 'insensitive' } },
-            { fullName: { contains: search, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+    const active14 = await this.activeUserIdsSince(addDays(now, -14));
+    const active30 = await this.activeUserIdsSince(addDays(now, -30));
+
+    const conditions: Prisma.UserWhereInput[] = [];
+    if (search) {
+      conditions.push({
+        OR: [
+          { email: { contains: search, mode: 'insensitive' } },
+          { fullName: { contains: search, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (attention) {
+      conditions.push(this.attentionWhere(attention, now, active14, active30));
+    }
+    const where: Prisma.UserWhereInput =
+      conditions.length === 0
+        ? {}
+        : conditions.length === 1
+          ? conditions[0]
+          : { AND: conditions };
+
+    const attentionCounts = await Promise.all(
+      ATTENTION_VALUES.map(
+        async (f) =>
+          [
+            f,
+            await this.prisma.user.count({
+              where: this.attentionWhere(f, now, active14, active30),
+            }),
+          ] as const,
+      ),
+    );
+    const attentionMap = Object.fromEntries(attentionCounts) as Record<
+      AttentionFilter,
+      number
+    >;
 
     const [total, users, plans] = await Promise.all([
       this.prisma.user.count({ where }),
@@ -160,6 +310,31 @@ export class AdminService {
       plans.map((p) => [p.code, p.name]),
     );
     const ids = users.map((u) => u.id);
+
+    const latestGrants = new Map<
+      number,
+      {
+        planCode: PlanCode;
+        reason: GrantReason | null;
+        reasonNote: string | null;
+      }
+    >();
+    if (ids.length > 0) {
+      const grants = await this.prisma.subscriptionGrant.findMany({
+        where: { userId: { in: ids } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          userId: true,
+          planCode: true,
+          reason: true,
+          reasonNote: true,
+        },
+      });
+      for (const grant of grants) {
+        if (!latestGrants.has(grant.userId))
+          latestGrants.set(grant.userId, grant);
+      }
+    }
 
     const objectsByUser = new Map<number, number>();
     const lastActivity = new Map<number, Date>();
@@ -210,6 +385,11 @@ export class AdminService {
     const items = users.map((u) => {
       const sub = u.subscription;
       const planCode = resolveEffectivePlan(sub, now);
+      const grant = latestGrants.get(u.id);
+      const planReason =
+        planCode !== 'FREE' && grant && grant.planCode === planCode
+          ? grant.reason
+          : null;
       return {
         id: u.id,
         email: u.email,
@@ -222,6 +402,8 @@ export class AdminService {
           periodEnd: sub?.periodEnd ?? null,
           grandfather: sub?.grandfather ?? false,
           status: sub?.status ?? 'ACTIVE',
+          reason: planReason,
+          reasonNote: planReason ? (grant?.reasonNote ?? null) : null,
         },
         objectsCount: objectsByUser.get(u.id) ?? 0,
         lastActivity: lastActivity.get(u.id) ?? null,
@@ -234,43 +416,356 @@ export class AdminService {
       page,
       pageSize: ADMIN_USERS_PAGE_SIZE,
       totalPages: Math.max(1, Math.ceil(total / ADMIN_USERS_PAGE_SIZE)),
+      attention: attentionMap,
     };
   }
 
-  /** POST /admin/users/:id/tariff — ручная выдача плана + запись в AuditLog. */
-  async setUserTariff(
-    userId: number,
-    dto: { code: PlanCode; months?: number },
-    actorUserId: number,
+  /** Контекст пользователя для расчёта/выдачи тарифа. */
+  private async getTariffContext(userId: number, now: Date) {
+    const [user, sub, latestGrant] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true },
+      }),
+      this.prisma.subscription.findUnique({ where: { userId } }),
+      this.prisma.subscriptionGrant.findFirst({
+        where: { userId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { planCode: true, reason: true, reasonNote: true },
+      }),
+    ]);
+    if (!user) throw new NotFoundException('Пользователь не найден');
+    const effectivePlan = resolveEffectivePlan(
+      sub,
+      now,
+    ) as TariffState['effectivePlan'];
+    const basisReason =
+      latestGrant && latestGrant.planCode === effectivePlan
+        ? (latestGrant.reason as TariffReason | null)
+        : null;
+    const state: TariffState = {
+      effectivePlan,
+      grandfather: Boolean(sub?.grandfather) && effectivePlan !== 'FREE',
+      periodEnd: sub?.periodEnd ?? null,
+      basisReason,
+    };
+    return { user, sub, latestGrant, state };
+  }
+
+  private buildTariffPlan(
+    ctx: Awaited<ReturnType<AdminService['getTariffContext']>>,
+    dto: PreviewTariffDto,
+    now: Date,
   ) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, email: true },
-    });
-    if (!user) {
-      throw new NotFoundException('Пользователь не найден');
+    return dto.code === 'FREE'
+      ? this.buildFreePlan(ctx, dto, now)
+      : this.buildPaidPlan(ctx, dto, now);
+  }
+
+  private buildFreePlan(
+    ctx: Awaited<ReturnType<AdminService['getTariffContext']>>,
+    dto: PreviewTariffDto,
+    now: Date,
+  ) {
+    if (
+      dto.reason !== undefined ||
+      dto.duration !== undefined ||
+      dto.durationUnit !== undefined ||
+      dto.base !== undefined
+    ) {
+      throw new BadRequestException(
+        'Для тарифа «Старт» (отмена) основание, срок и база не указываются',
+      );
+    }
+    const note = (dto.reasonNote ?? '').trim();
+    if (note.length < 3) {
+      throw new BadRequestException(
+        'Укажите причину отмены (минимум 3 символа)',
+      );
+    }
+    if (note.length > 120) {
+      throw new BadRequestException('Причина: не больше 120 символов');
+    }
+    const state = ctx.state;
+    const activePaid = isActivePaidPlan(state, now);
+    const grandfatherWillBeRemoved =
+      state.grandfather && state.effectivePlan !== 'FREE';
+    const remaining = remainingDays(state.periodEnd, now);
+    const warnings: string[] = [];
+    if (activePaid) {
+      warnings.push(
+        `Старт сейчас: сгорит ${remaining} дн. оплаченного тарифа ${state.effectivePlan}`,
+      );
+    }
+    if (grandfatherWillBeRemoved) {
+      warnings.push('Бессрочный тариф (grandfather) будет снят');
+    }
+    return {
+      action: 'CANCEL' as const,
+      code: 'FREE' as const,
+      reason: null,
+      reasonNote: note,
+      duration: null,
+      durationUnit: null,
+      base: null,
+      baseDate: null,
+      newPeriodEnd: null,
+      remainingDays: remaining,
+      lostDays: activePaid ? remaining : 0,
+      willShorten: activePaid,
+      grandfatherWillBeRemoved,
+      needsConfirm: activePaid || grandfatherWillBeRemoved,
+      warnings,
+    };
+  }
+
+  private buildPaidPlan(
+    ctx: Awaited<ReturnType<AdminService['getTariffContext']>>,
+    dto: PreviewTariffDto,
+    now: Date,
+  ) {
+    const code = dto.code;
+    const reason = dto.reason;
+    if (!reason) throw new BadRequestException('Укажите основание выдачи');
+    const unit: TariffDurationUnit = reason === 'SUPPORT' ? 'DAY' : 'MONTH';
+    if (dto.durationUnit !== unit) {
+      throw new BadRequestException(
+        reason === 'SUPPORT'
+          ? 'Для основания «Поддержка» срок указывается в днях'
+          : 'Для этого основания срок указывается в месяцах',
+      );
+    }
+    const duration = dto.duration;
+    if (!duration || !Number.isInteger(duration)) {
+      throw new BadRequestException('Укажите срок действия тарифа');
+    }
+    const maxDuration = reason === 'SUPPORT' ? 14 : 60;
+    if (duration < 1 || duration > maxDuration) {
+      throw new BadRequestException(
+        reason === 'SUPPORT'
+          ? 'Для «Поддержки» срок от 1 до 14 дней'
+          : 'Срок: от 1 до 60 месяцев',
+      );
+    }
+    const note = (dto.reasonNote ?? '').trim();
+    if ((reason === 'PAYMENT' || reason === 'COMPENSATION') && !note) {
+      throw new BadRequestException(
+        reason === 'PAYMENT'
+          ? 'Для основания «Оплата» укажите № платежа / договорённость'
+          : 'Для основания «Компенсация» укажите, за что / кто согласовал',
+      );
+    }
+    if (note.length > 120) {
+      throw new BadRequestException('Комментарий: не больше 120 символов');
     }
 
-    const code = dto.code;
-    const months = dto.months;
-    if (code !== 'FREE') {
-      if (!months || !Number.isInteger(months) || months < 1 || months > 60) {
-        throw new BadRequestException(
-          'Укажите срок действия тарифа: от 1 до 60 месяцев',
-        );
+    const state = ctx.state;
+    const activePaid = isActivePaidPlan(state, now);
+    const grandfatherWillBeRemoved =
+      state.grandfather && state.effectivePlan !== 'FREE';
+    const remaining = remainingDays(state.periodEnd, now);
+    const defaultBaseValue = defaultBase(state, code, reason, now);
+    const base = dto.base ?? defaultBaseValue;
+    if (base === 'EXPIRE' && !canBaseExpire(state, code, now)) {
+      throw new BadRequestException(
+        'Продление от даты окончания недоступно — выберите «от сегодня»',
+      );
+    }
+    const baseDate = base === 'EXPIRE' ? (state.periodEnd as Date) : now;
+    const newPeriodEnd = computeNewPeriodEnd(baseDate, duration, unit);
+    const willShorten =
+      activePaid &&
+      state.periodEnd != null &&
+      newPeriodEnd.getTime() < state.periodEnd.getTime();
+    const lostDays =
+      willShorten && state.periodEnd
+        ? Math.max(1, diffMskDays(newPeriodEnd, state.periodEnd))
+        : 0;
+
+    const warnings: string[] = [];
+    if (grandfatherWillBeRemoved) {
+      warnings.push('Бессрочный тариф (grandfather) будет снят');
+    }
+    if (activePaid && code !== state.effectivePlan) {
+      warnings.push(
+        `Смена тарифа: остаток ${remaining} дн. тарифа ${state.effectivePlan} не переносится`,
+      );
+    }
+    if (willShorten) {
+      warnings.push(
+        `Срок уменьшится на ${lostDays} дн. — потребуется подтверждение`,
+      );
+    } else if (base === 'NOW' && activePaid && code === state.effectivePlan) {
+      warnings.push(
+        `База «от сегодня»: остаток ${remaining} дн. не учитывается`,
+      );
+    }
+    if (reason === 'PILOT' && duration > 2) {
+      warnings.push('Для пилота срок больше 2 месяцев — проверьте');
+    }
+
+    return {
+      action: 'GRANT' as const,
+      code,
+      reason,
+      reasonNote: note || null,
+      duration,
+      durationUnit: unit as GrantDurationUnit,
+      base: base as GrantBase,
+      baseDate,
+      newPeriodEnd,
+      remainingDays: remaining,
+      lostDays,
+      willShorten,
+      grandfatherWillBeRemoved,
+      needsConfirm: willShorten || grandfatherWillBeRemoved,
+      warnings,
+    };
+  }
+
+  private tariffPayloadHash(userId: number, dto: SetTariffDto): string {
+    const canonical = JSON.stringify({
+      userId,
+      code: dto.code,
+      reasonNote: (dto.reasonNote ?? '').trim() || null,
+      duration: dto.duration ?? null,
+      durationUnit: dto.durationUnit ?? null,
+      reason: dto.reason ?? null,
+      base: dto.base ?? null,
+    });
+    return createHash('sha256').update(canonical).digest('hex');
+  }
+
+  private async tariffResponse(
+    ctx: Awaited<ReturnType<AdminService['getTariffContext']>>,
+    grant: {
+      planCode: PlanCode;
+      reason: GrantReason | null;
+      duration: number | null;
+      durationUnit: GrantDurationUnit | null;
+      base: GrantBase | null;
+      newPeriodEnd: Date | null;
+    },
+    idempotent: boolean,
+  ) {
+    const plan = await this.prisma.plan.findUnique({
+      where: { code: grant.planCode },
+      select: { name: true },
+    });
+    return {
+      userId: ctx.user.id,
+      email: ctx.user.email,
+      action: grant.planCode === 'FREE' ? 'CANCEL' : 'GRANT',
+      plan: {
+        code: grant.planCode,
+        name: plan?.name ?? grant.planCode,
+        periodEnd: grant.newPeriodEnd,
+        grandfather: false,
+        status: 'ACTIVE' as const,
+        reason: grant.reason,
+      },
+      reason: grant.reason,
+      duration: grant.duration,
+      durationUnit: grant.durationUnit,
+      base: grant.base,
+      message:
+        grant.planCode === 'FREE'
+          ? 'Тариф сброшен на «Старт»'
+          : 'Тариф обновлён',
+      ...(idempotent ? { idempotent: true } : {}),
+    };
+  }
+
+  /** POST /admin/users/:id/tariff/preview — предпросмотр «было → станет» без записи. */
+  async previewTariff(
+    userId: number,
+    dto: PreviewTariffDto,
+    now: Date = new Date(),
+  ) {
+    const ctx = await this.getTariffContext(userId, now);
+    const plan = this.buildTariffPlan(ctx, dto, now);
+    const canExpire =
+      dto.code !== 'FREE' && canBaseExpire(ctx.state, dto.code, now);
+    const defaultBaseValue =
+      dto.code !== 'FREE' && dto.reason
+        ? defaultBase(ctx.state, dto.code, dto.reason, now)
+        : null;
+    return {
+      userId: ctx.user.id,
+      current: {
+        code: ctx.state.effectivePlan,
+        periodEnd: ctx.state.periodEnd,
+        grandfather: ctx.state.grandfather,
+        basisReason: ctx.state.basisReason,
+      },
+      canExpire,
+      defaultBase: defaultBaseValue,
+      ...plan,
+    };
+  }
+
+  /** POST /admin/users/:id/tariff — ручная выдача/продление/отмена тарифа. */
+  async setUserTariff(
+    userId: number,
+    dto: SetTariffDto,
+    actorUserId: number,
+    now: Date = new Date(),
+  ) {
+    const ctx = await this.getTariffContext(userId, now);
+    const plan = this.buildTariffPlan(ctx, dto, now);
+    const payloadHash = this.tariffPayloadHash(userId, dto);
+
+    const existingGrant = await this.prisma.subscriptionGrant.findUnique({
+      where: { idempotencyKey: dto.idempotencyKey },
+    });
+    if (existingGrant) {
+      if (existingGrant.payloadHash !== payloadHash) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: 'IDEMPOTENCY_MISMATCH',
+          message: 'Ключ идемпотентности уже использован с другими параметрами',
+        });
+      }
+      return this.tariffResponse(ctx, existingGrant, true);
+    }
+
+    if (plan.needsConfirm) {
+      const confirmTarget = (ctx.user.email ?? String(ctx.user.id))
+        .trim()
+        .toLowerCase();
+      const confirmed =
+        dto.allowShorten === true &&
+        (dto.confirmEmail ?? '').trim().toLowerCase() === confirmTarget;
+      if (!confirmed) {
+        const grandfatherOnly =
+          plan.grandfatherWillBeRemoved && !plan.willShorten;
+        const code =
+          plan.action === 'CANCEL'
+            ? 'CANCEL_CONFIRM_REQUIRED'
+            : grandfatherOnly
+              ? 'GRANDFATHER_REMOVAL'
+              : 'SHORTEN_REQUIRED';
+        const message =
+          plan.action === 'CANCEL'
+            ? `Старт сейчас: сгорит ${plan.lostDays} дн. — введите email пользователя для подтверждения`
+            : grandfatherOnly
+              ? 'Бессрочный тариф (grandfather) будет снят — введите email пользователя для подтверждения'
+              : `Срок уменьшится на ${plan.lostDays} дн. — введите email пользователя для подтверждения`;
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code,
+          message,
+          lostDays: plan.lostDays,
+          currentPeriodEnd: ctx.state.periodEnd,
+          newPeriodEnd: plan.newPeriodEnd,
+          requiresEmailConfirm: true,
+        });
       }
     }
 
-    let periodEnd: Date | null = null;
-    if (code !== 'FREE') {
-      const end = new Date();
-      end.setMonth(end.getMonth() + (months as number));
-      periodEnd = end;
-    }
-
-    const existing = await this.prisma.subscription.findUnique({
-      where: { userId },
-    });
+    const existing = ctx.sub;
     const before = existing
       ? {
           planCode: existing.planCode,
@@ -280,50 +775,88 @@ export class AdminService {
           grandfather: existing.grandfather,
         }
       : null;
-
     const data = {
-      planCode: code,
+      planCode: plan.code,
       status: 'ACTIVE' as const,
       source: 'MANUAL' as const,
-      periodEnd,
+      periodEnd: plan.newPeriodEnd,
       grandfather: false,
     };
+    const grantData = {
+      userId,
+      planCode: plan.code,
+      duration: plan.duration,
+      durationUnit: plan.durationUnit,
+      reason: plan.reason,
+      reasonNote: plan.reasonNote,
+      base: plan.base,
+      previousPlanCode: existing?.planCode ?? null,
+      previousPeriodEnd: existing?.periodEnd ?? null,
+      newPeriodEnd: plan.newPeriodEnd,
+      idempotencyKey: dto.idempotencyKey,
+      payloadHash,
+      createdById: actorUserId,
+    };
 
-    const subscription = await this.prisma.subscription.upsert({
-      where: { userId },
-      create: { userId, ...data },
-      update: data,
-    });
-
-    const plan = await this.prisma.plan.findUnique({
-      where: { code },
-      select: { name: true },
-    });
+    let created: {
+      grant: Awaited<ReturnType<PrismaService['subscriptionGrant']['create']>>;
+      sub: Subscription;
+    };
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const grant = await tx.subscriptionGrant.create({ data: grantData });
+        const sub = await tx.subscription.upsert({
+          where: { userId },
+          create: { userId, ...data },
+          update: data,
+        });
+        return { grant, sub };
+      });
+    } catch (error: unknown) {
+      if ((error as { code?: string })?.code === 'P2002') {
+        const again = await this.prisma.subscriptionGrant.findUnique({
+          where: { idempotencyKey: dto.idempotencyKey },
+        });
+        if (again && again.payloadHash === payloadHash) {
+          return this.tariffResponse(ctx, again, true);
+        }
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: 'IDEMPOTENCY_MISMATCH',
+          message: 'Ключ идемпотентности уже использован с другими параметрами',
+        });
+      }
+      throw error;
+    }
 
     await this.audit.log(
       actorUserId,
       'subscription',
       userId,
-      'tariff_change',
+      plan.action === 'CANCEL' ? 'tariff_cancel' : 'tariff_change',
       before,
       {
         ...data,
-        months: code === 'FREE' ? null : (months ?? null),
-        email: user.email,
+        action: plan.action,
+        reason: plan.reason,
+        reasonNote: plan.reasonNote,
+        duration: plan.duration,
+        durationUnit: plan.durationUnit,
+        base: plan.base,
+        baseDate: plan.baseDate,
+        newPeriodEnd: plan.newPeriodEnd,
+        lostDays: plan.lostDays,
+        burnedDays: plan.action === 'CANCEL' ? plan.lostDays : undefined,
+        idempotencyKey: dto.idempotencyKey,
+        email: ctx.user.email,
       },
     );
 
+    const result = await this.tariffResponse(ctx, created.grant, false);
     return {
-      userId: user.id,
-      email: user.email,
-      plan: {
-        code,
-        name: plan?.name ?? code,
-        periodEnd,
-        grandfather: false,
-        status: subscription.status,
-      },
-      message: 'Тариф обновлён',
+      ...result,
+      plan: { ...result.plan, status: created.sub.status },
     };
   }
 }

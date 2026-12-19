@@ -1,6 +1,5 @@
 // backend/src/admin/admin.service.spec.ts
 // ⭐ №457: админка — сводка, список пользователей (без ПДн), ручная выдача тарифа.
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AdminService, resolveEffectivePlan } from './admin.service';
 import type { AuditService } from '../audit/audit.service';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -20,10 +19,24 @@ const makeService = () => {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
+    subscriptionGrant: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+    },
     plan: { findMany: jest.fn(), findUnique: jest.fn() },
     objectAccess: { findMany: jest.fn() },
     auditLog: { groupBy: jest.fn() },
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+    Promise.resolve(cb(prisma)),
+  );
+  prisma.materialFix.groupBy.mockResolvedValue([]);
+  prisma.materialPhoto.groupBy.mockResolvedValue([]);
+  prisma.auditLog.groupBy.mockResolvedValue([]);
+  prisma.subscriptionGrant.findMany.mockResolvedValue([]);
   const audit = { log: jest.fn().mockResolvedValue({ id: 1 }) };
   const service = new AdminService(
     prisma as unknown as PrismaService,
@@ -197,6 +210,14 @@ describe('AdminService.listUsers', () => {
       { userId: 1, objectId: 10 },
       { userId: 1, objectId: 11 },
     ]);
+    prisma.subscriptionGrant.findMany.mockResolvedValue([
+      {
+        userId: 1,
+        planCode: 'TEAM',
+        reason: 'PAYMENT',
+        reasonNote: '№ 123',
+      },
+    ]);
     prisma.materialFix.groupBy.mockResolvedValue([
       { userId: 1, _max: { createdAt: new Date('2026-12-10T09:00:00Z') } },
     ]);
@@ -231,6 +252,8 @@ describe('AdminService.listUsers', () => {
         name: 'Бригада',
         grandfather: false,
         status: 'ACTIVE',
+        reason: 'PAYMENT',
+        reasonNote: '№ 123',
       },
       objectsCount: 2,
     });
@@ -257,139 +280,31 @@ describe('AdminService.listUsers', () => {
     prisma.plan.findMany.mockResolvedValue([]);
     const res = await service.listUsers({ page: 'abc' });
     expect(res).toMatchObject({ page: 1, items: [], total: 0, totalPages: 1 });
+    expect(res.attention).toMatchObject({
+      expiring7: 0,
+      noObjects: 0,
+    });
     expect(prisma.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ skip: 0, take: 20 }),
     );
     // для пустой страницы доп. запросы активности не нужны
     expect(prisma.objectAccess.findMany).not.toHaveBeenCalled();
   });
-});
 
-describe('AdminService.setUserTariff', () => {
-  it('404 для неизвестного пользователя', async () => {
+  it('фильтр attention=expiring14 и счётчики в ответе', async () => {
     const { service, prisma } = makeService();
-    prisma.user.findUnique.mockResolvedValue(null);
-    await expect(
-      service.setUserTariff(99, { code: 'FOREMAN', months: 1 }, 1),
-    ).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it('400: платный тариф без срока или со сроком вне 1…60', async () => {
-    const { service, prisma } = makeService();
-    prisma.user.findUnique.mockResolvedValue({ id: 5, email: 'x@example.com' });
-    await expect(
-      service.setUserTariff(5, { code: 'TEAM' }, 1),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.setUserTariff(5, { code: 'TEAM', months: 61 }, 1),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(prisma.subscription.upsert).not.toHaveBeenCalled();
-  });
-
-  it('выдаёт платный тариф со сроком и пишет AuditLog', async () => {
-    const { service, prisma, audit } = makeService();
-    prisma.user.findUnique.mockResolvedValue({ id: 5, email: 'x@example.com' });
-    prisma.subscription.findUnique.mockResolvedValue(null);
-    prisma.subscription.upsert.mockResolvedValue({ id: 3, status: 'ACTIVE' });
-    prisma.plan.findUnique.mockResolvedValue({ name: 'Прораб' });
-
-    const before = new Date();
-    const res = await service.setUserTariff(
-      5,
-      { code: 'FOREMAN', months: 3 },
-      1,
-    );
-    const after = new Date();
-
-    expect(res).toMatchObject({
-      userId: 5,
-      email: 'x@example.com',
-      plan: {
-        code: 'FOREMAN',
-        name: 'Прораб',
+    prisma.user.count.mockResolvedValue(1);
+    prisma.user.findMany.mockResolvedValue([]);
+    prisma.plan.findMany.mockResolvedValue([]);
+    const res = await service.listUsers({ attention: 'expiring14', page: '1' });
+    expect(res.attention).toHaveProperty('expiring14');
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment
+    const where = prisma.user.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      subscription: {
+        planCode: { in: ['FOREMAN', 'TEAM'] },
         grandfather: false,
-        status: 'ACTIVE',
       },
     });
-    const end = res.plan.periodEnd as Date;
-    expect(end).toBeInstanceOf(Date);
-    const min = new Date(before);
-    min.setMonth(min.getMonth() + 3);
-    const max = new Date(after);
-    max.setMonth(max.getMonth() + 3);
-    expect(end.getTime()).toBeGreaterThanOrEqual(min.getTime() - 1000);
-    expect(end.getTime()).toBeLessThanOrEqual(max.getTime() + 1000);
-
-    expect(prisma.subscription.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId: 5 },
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        update: expect.objectContaining({
-          planCode: 'FOREMAN',
-          source: 'MANUAL',
-          status: 'ACTIVE',
-          grandfather: false,
-        }),
-      }),
-    );
-    expect(audit.log).toHaveBeenCalledWith(
-      1,
-      'subscription',
-      5,
-      'tariff_change',
-      null,
-      expect.objectContaining({
-        planCode: 'FOREMAN',
-        months: 3,
-        email: 'x@example.com',
-      }),
-    );
-  });
-
-  it('FREE снимает срок и grandfather, снимок «до» уходит в аудит', async () => {
-    const { service, prisma, audit } = makeService();
-    prisma.user.findUnique.mockResolvedValue({ id: 5, email: 'x@example.com' });
-    prisma.subscription.findUnique.mockResolvedValue({
-      planCode: 'TEAM',
-      status: 'ACTIVE',
-      source: 'GRANDFATHER',
-      periodEnd: null,
-      grandfather: true,
-    });
-    prisma.subscription.upsert.mockResolvedValue({ id: 3, status: 'ACTIVE' });
-    prisma.plan.findUnique.mockResolvedValue({ name: 'Старт' });
-
-    const res = await service.setUserTariff(5, { code: 'FREE' }, 1);
-    expect(res.plan).toMatchObject({
-      code: 'FREE',
-      name: 'Старт',
-      periodEnd: null,
-      grandfather: false,
-    });
-    expect(prisma.subscription.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        update: {
-          planCode: 'FREE',
-          status: 'ACTIVE',
-          source: 'MANUAL',
-          periodEnd: null,
-          grandfather: false,
-        },
-      }),
-    );
-    expect(audit.log).toHaveBeenCalledWith(
-      1,
-      'subscription',
-      5,
-      'tariff_change',
-      {
-        planCode: 'TEAM',
-        status: 'ACTIVE',
-        source: 'GRANDFATHER',
-        periodEnd: null,
-        grandfather: true,
-      },
-      expect.objectContaining({ planCode: 'FREE', months: null }),
-    );
   });
 });

@@ -1,5 +1,5 @@
 // frontend/src/pages/Admin.tsx
-// ⭐ №457: админка MVP — «пульт»: сводка, пользователи, ручная выдача тарифа.
+// ⭐ №457/№460/№461: админка — сводка, объявления, пользователи, тарифы.
 // Доступ проверяет бэкенд (роль ADMIN); пункт меню видят только админы.
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,8 +12,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
   MenuItem,
   Paper,
+  Radio,
+  RadioGroup,
   Stack,
   Table,
   TableBody,
@@ -34,13 +39,21 @@ import AnnouncementsAdminPanel from '../components/AnnouncementsAdminPanel'; // 
 import {
   fetchAdminStats,
   fetchAdminUsers,
-  grantTariff,
+  previewAdminTariff,
+  setAdminTariff,
 } from '../services/adminService';
 import type {
   AdminStats,
   AdminUser,
   AdminUsersPage,
+  AttentionFilter,
+  SetTariffPayload,
+  TariffBase,
   TariffCode,
+  TariffDurationUnit,
+  TariffPlanPayload,
+  TariffPreview,
+  TariffReason,
 } from '../services/adminService';
 
 const TARIFF_CODES: TariffCode[] = ['FREE', 'FOREMAN', 'TEAM'];
@@ -49,11 +62,47 @@ const PLAN_LABELS: Record<TariffCode, string> = {
   FOREMAN: 'Прораб',
   TEAM: 'Бригада',
 };
+const REASON_LABELS: Record<TariffReason, string> = {
+  PAYMENT: 'Оплата',
+  PILOT: 'Пилот',
+  COMPENSATION: 'Компенсация',
+  SUPPORT: 'Поддержка',
+};
+
+const ATTENTION_CHIPS: { key: AttentionFilter; label: string }[] = [
+  { key: 'expiring7', label: 'Истекает ≤7 дн.' },
+  { key: 'expiring14', label: 'Истекает ≤14 дн.' },
+  { key: 'expiring30', label: 'Истекает ≤30 дн.' },
+  { key: 'expired', label: 'Истёк' },
+  { key: 'noObjects', label: 'Без объектов' },
+  { key: 'inactive14', label: 'Нет активности 14 дн.' },
+  { key: 'inactive30', label: 'Нет активности 30 дн.' },
+];
+
+const newRequestKey = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `key-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+};
 
 const formatDate = (iso: string | null | undefined) => {
   if (!iso) return '—';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU');
+};
+
+const formatPlanDate = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleDateString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'Europe/Moscow',
+      });
 };
 
 const formatDateTime = (iso: string | null | undefined) => {
@@ -95,12 +144,28 @@ const Admin: React.FC = () => {
   const [usersError, setUsersError] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [attention, setAttention] = useState<AttentionFilter | null>(null);
   const [page, setPage] = useState(1);
 
   const [tariffUser, setTariffUser] = useState<AdminUser | null>(null);
   const [tariffCode, setTariffCode] = useState<TariffCode>('FOREMAN');
-  const [tariffMonths, setTariffMonths] = useState('1');
+  const [tariffReason, setTariffReason] = useState<TariffReason>('PILOT');
+  const [tariffDuration, setTariffDuration] = useState('1');
+  const [tariffNote, setTariffNote] = useState('');
+  const [tariffBaseOverride, setTariffBaseOverride] = useState<TariffBase | null>(null);
+  const [tariffPreview, setTariffPreview] = useState<TariffPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [requestKey, setRequestKey] = useState('');
+  const [confirmRequired, setConfirmRequired] = useState<{
+    code: string;
+    message: string;
+    lostDays: number;
+  } | null>(null);
+  const [confirmEmailInput, setConfirmEmailInput] = useState('');
   const [savingTariff, setSavingTariff] = useState(false);
+
+  const tariffUnit: TariffDurationUnit = tariffReason === 'SUPPORT' ? 'DAY' : 'MONTH';
 
   useMobileHeader({ title: 'Админка' });
 
@@ -125,13 +190,13 @@ const Admin: React.FC = () => {
     setUsersLoading(true);
     setUsersError('');
     try {
-      setPageData(await fetchAdminUsers({ search, page }));
+      setPageData(await fetchAdminUsers({ search, page, attention }));
     } catch (err: unknown) {
       setUsersError(getApiErrorMessage(err, 'Не удалось загрузить пользователей'));
     } finally {
       setUsersLoading(false);
     }
-  }, [search, page]);
+  }, [search, page, attention]);
 
   useEffect(() => {
     void loadStats();
@@ -152,37 +217,218 @@ const Admin: React.FC = () => {
     setSearch(next);
   };
 
+  const toggleAttention = (filter: AttentionFilter) => {
+    setPage(1);
+    setAttention((prev) => (prev === filter ? null : filter));
+  };
+
+  const buildTariffPayload = useCallback((): TariffPlanPayload | null => {
+    if (!tariffUser) return null;
+    const note = tariffNote.trim() || null;
+    if (tariffCode === 'FREE') return { code: 'FREE', reasonNote: note };
+    const duration = Number(tariffDuration);
+    return {
+      code: tariffCode,
+      reason: tariffReason,
+      duration: Number.isFinite(duration) ? duration : undefined,
+      durationUnit: tariffUnit,
+      reasonNote: note,
+      ...(tariffBaseOverride ? { base: tariffBaseOverride } : {}),
+    };
+  }, [
+    tariffUser,
+    tariffCode,
+    tariffReason,
+    tariffDuration,
+    tariffUnit,
+    tariffNote,
+    tariffBaseOverride,
+  ]);
+
+  // Предпросмотр «было → станет» (с дебаунсом при вводе)
+  useEffect(() => {
+    if (!tariffUser) return;
+    const payload = buildTariffPayload();
+    if (!payload) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setPreviewLoading(true);
+      setPreviewError('');
+      previewAdminTariff(tariffUser.id, payload)
+        .then((preview) => {
+          if (!cancelled) setTariffPreview(preview);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setTariffPreview(null);
+            setPreviewError(getApiErrorMessage(err, 'Проверьте параметры тарифа'));
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [tariffUser, buildTariffPayload]);
+
+  const touchTariffForm = () => {
+    setPreviewLoading(true);
+    setConfirmRequired(null);
+    setConfirmEmailInput('');
+    setRequestKey(newRequestKey());
+  };
+
   const openTariff = (user: AdminUser) => {
+    const defaultReason: TariffReason =
+      user.plan.code !== 'FREE' && user.plan.reason === 'PAYMENT' ? 'PAYMENT' : 'PILOT';
     setTariffUser(user);
     setTariffCode(user.plan.code === 'FREE' ? 'FOREMAN' : user.plan.code);
-    setTariffMonths('1');
+    setTariffReason(defaultReason);
+    setTariffDuration(defaultReason === 'SUPPORT' ? '7' : '1');
+    setTariffNote('');
+    setTariffBaseOverride(null);
+    setTariffPreview(null);
+    setPreviewError('');
+    setConfirmRequired(null);
+    setConfirmEmailInput('');
+    setRequestKey(newRequestKey());
   };
+
+  const confirmTarget = tariffUser
+    ? (tariffUser.email ?? String(tariffUser.id)).trim().toLowerCase()
+    : '';
+  const confirmMatches =
+    confirmTarget.length > 0 && confirmEmailInput.trim().toLowerCase() === confirmTarget;
+  const needsConfirm = Boolean(confirmRequired || tariffPreview?.needsConfirm);
 
   const handleGrant = async () => {
     if (!tariffUser) return;
-    let months: number | undefined;
+    const payload = buildTariffPayload();
+    if (!payload) return;
     if (tariffCode !== 'FREE') {
-      months = Number(tariffMonths);
-      if (!Number.isInteger(months) || months < 1 || months > 60) {
-        notifyError('Срок: целое число от 1 до 60 месяцев');
+      const duration = Number(tariffDuration);
+      const max = tariffReason === 'SUPPORT' ? 14 : 60;
+      if (!Number.isInteger(duration) || duration < 1 || duration > max) {
+        notifyError(
+          tariffReason === 'SUPPORT'
+            ? 'Срок для «Поддержки»: целое число от 1 до 14 дней'
+            : 'Срок: целое число от 1 до 60 месяцев',
+        );
         return;
       }
+      if (
+        (tariffReason === 'PAYMENT' || tariffReason === 'COMPENSATION') &&
+        !tariffNote.trim()
+      ) {
+        notifyError(
+          tariffReason === 'PAYMENT'
+            ? 'Укажите № платежа / договорённость'
+            : 'Укажите, за что / кто согласовал компенсацию',
+        );
+        return;
+      }
+    } else if (tariffNote.trim().length < 3) {
+      notifyError('Укажите причину отмены (минимум 3 символа)');
+      return;
+    }
+    if (!tariffPreview) {
+      notifyError('Дождитесь предпросмотра тарифа');
+      return;
+    }
+    if (needsConfirm && !confirmMatches) {
+      notifyError(`Введите ${tariffUser.email ?? 'ID пользователя'} для подтверждения`);
+      return;
     }
     setSavingTariff(true);
     try {
-      await grantTariff(tariffUser.id, tariffCode, months);
+      const body: SetTariffPayload = {
+        ...payload,
+        base: tariffPreview.base ?? undefined,
+        idempotencyKey: requestKey || newRequestKey(),
+        ...(needsConfirm
+          ? { allowShorten: true, confirmEmail: confirmEmailInput.trim() }
+          : {}),
+      };
+      const result = await setAdminTariff(tariffUser.id, body);
       success(
-        `Тариф «${planName(tariffCode)}» выдан: ${tariffUser.email ?? tariffUser.fullName}`,
+        result.action === 'CANCEL'
+          ? `Тариф сброшен на «Старт»: ${tariffUser.email ?? tariffUser.fullName}`
+          : `Тариф «${planName(result.plan.code)}» выдан: ${tariffUser.email ?? tariffUser.fullName}`,
       );
       setTariffUser(null);
       void loadStats();
       void loadUsers();
     } catch (err: unknown) {
-      notifyError(getApiErrorMessage(err, 'Не удалось выдать тариф'));
+      const response = (
+        err as {
+          response?: {
+            status?: number;
+            data?: {
+              code?: string;
+              message?: string;
+              lostDays?: number;
+              requiresEmailConfirm?: boolean;
+            };
+          };
+        }
+      )?.response;
+      if (response?.status === 409 && response.data?.requiresEmailConfirm) {
+        setConfirmRequired({
+          code: response.data.code ?? 'CONFIRM_REQUIRED',
+          message: response.data.message ?? 'Требуется подтверждение',
+          lostDays: response.data.lostDays ?? 0,
+        });
+        setConfirmEmailInput('');
+        return;
+      }
+      notifyError(getApiErrorMessage(err, 'Не удалось изменить тариф'));
     } finally {
       setSavingTariff(false);
     }
   };
+
+  const planSummary = (user: AdminUser) => {
+    if (user.plan.grandfather) return 'бессрочно (grandfather)';
+    if (user.plan.periodEnd) return `до ${formatPlanDate(user.plan.periodEnd)}`;
+    return user.plan.code === 'FREE' ? '' : 'срок не задан';
+  };
+  const planReasonLabel = (user: AdminUser) =>
+    user.plan.code !== 'FREE' && user.plan.reason ? REASON_LABELS[user.plan.reason] : '';
+  const noteLabel =
+    tariffReason === 'PAYMENT'
+      ? '№ платежа / договорённость'
+      : tariffReason === 'COMPENSATION'
+        ? 'За что / кто согласовал'
+        : 'Комментарий (необязательно)';
+  const currentPlanText = tariffPreview
+    ? `${planName(tariffPreview.current.code)}${
+        tariffPreview.current.periodEnd
+          ? ` до ${formatPlanDate(tariffPreview.current.periodEnd)}`
+          : tariffPreview.current.grandfather
+            ? ' (бессрочно)'
+            : ''
+      }`
+    : '';
+  const previewHeadline = tariffPreview
+    ? tariffPreview.action === 'CANCEL'
+      ? `Было: ${currentPlanText} → Старт сейчас`
+      : `Было: ${currentPlanText} → Станет: ${planName(tariffPreview.code)} до ${formatPlanDate(
+          tariffPreview.newPeriodEnd,
+        )}`
+    : '';
+  const confirmMessage =
+    confirmRequired?.message ??
+    (tariffPreview?.action === 'CANCEL'
+      ? `Старт сейчас: сгорит ${tariffPreview.lostDays} дн. — введите email пользователя для подтверждения`
+      : tariffPreview?.grandfatherWillBeRemoved && !tariffPreview.willShorten
+        ? 'Бессрочный тариф (grandfather) будет снят — введите email пользователя для подтверждения'
+        : tariffPreview?.willShorten
+          ? `Срок уменьшится на ${tariffPreview.lostDays} дн. — введите email пользователя для подтверждения`
+          : '');
+  const confirmTargetLabel = tariffUser?.email ?? 'ID пользователя';
 
   return (
     <Box sx={{ mt: -1.5, maxWidth: 1400, mx: 'auto', width: '100%' }}>
@@ -299,6 +545,38 @@ const Admin: React.FC = () => {
           </Box>
         </Box>
 
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1.5 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ width: '100%' }}>
+            Требует внимания — нажмите, чтобы отфильтровать:
+          </Typography>
+          {ATTENTION_CHIPS.map((chip) => {
+            const count = pageData?.attention?.[chip.key] ?? 0;
+            const active = attention === chip.key;
+            return (
+              <Chip
+                key={chip.key}
+                size="small"
+                clickable
+                label={`${chip.label} (${count})`}
+                color={active ? 'primary' : 'default'}
+                variant={active ? 'filled' : 'outlined'}
+                onClick={() => toggleAttention(chip.key)}
+              />
+            );
+          })}
+          {attention && (
+            <Chip
+              size="small"
+              label="Сбросить фильтр"
+              variant="outlined"
+              onClick={() => {
+                setPage(1);
+                setAttention(null);
+              }}
+            />
+          )}
+        </Box>
+
         {usersError && (
           <Alert
             severity="error"
@@ -346,9 +624,8 @@ const Admin: React.FC = () => {
                     <Typography variant="caption" color="text.secondary" display="block">
                       {user.plan.grandfather
                         ? 'Тариф бессрочный (grandfather)'
-                        : user.plan.periodEnd
-                          ? `Оплачен до ${formatDate(user.plan.periodEnd)}`
-                          : 'Срок не задан'}
+                        : `Тариф ${planSummary(user)}`}
+                      {planReasonLabel(user) ? ` · основание: ${planReasonLabel(user)}` : ''}
                     </Typography>
                   )}
                   <Button
@@ -358,7 +635,7 @@ const Admin: React.FC = () => {
                     sx={{ mt: 1 }}
                     onClick={() => openTariff(user)}
                   >
-                    Выдать тариф
+                    {user.plan.code !== 'FREE' ? 'Продлить / изменить' : 'Выдать тариф'}
                   </Button>
                 </Paper>
               ))}
@@ -384,7 +661,7 @@ const Admin: React.FC = () => {
                       <TableCell>{user.fullName}</TableCell>
                       <TableCell>{formatDate(user.createdAt)}</TableCell>
                       <TableCell>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
                           <Chip
                             size="small"
                             label={user.plan.name}
@@ -393,11 +670,8 @@ const Admin: React.FC = () => {
                           />
                           {user.plan.code !== 'FREE' && (
                             <Typography variant="caption" color="text.secondary">
-                              {user.plan.grandfather
-                                ? 'бессрочно'
-                                : user.plan.periodEnd
-                                  ? `до ${formatDate(user.plan.periodEnd)}`
-                                  : 'срок не задан'}
+                              {planSummary(user)}
+                              {planReasonLabel(user) ? ` · ${planReasonLabel(user)}` : ''}
                             </Typography>
                           )}
                         </Stack>
@@ -410,7 +684,7 @@ const Admin: React.FC = () => {
                           variant="outlined"
                           onClick={() => openTariff(user)}
                         >
-                          Выдать тариф
+                          {user.plan.code !== 'FREE' ? 'Продлить / изменить' : 'Выдать тариф'}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -421,7 +695,11 @@ const Admin: React.FC = () => {
           )
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-            {search ? 'Пользователи не найдены' : 'Пользователей пока нет'}
+            {search
+              ? 'Пользователи не найдены'
+              : attention
+                ? 'По этому фильтру никого нет'
+                : 'Пользователей пока нет'}
           </Typography>
         )}
 
@@ -465,10 +743,10 @@ const Admin: React.FC = () => {
         onClose={() => {
           if (!savingTariff) setTariffUser(null);
         }}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
       >
-        <DialogTitle>Выдать тариф</DialogTitle>
+        <DialogTitle>Выдать / продлить тариф</DialogTitle>
         {tariffUser && (
           <>
             <DialogContent>
@@ -480,7 +758,11 @@ const Admin: React.FC = () => {
                   select
                   label="Тариф"
                   value={tariffCode}
-                  onChange={(event) => setTariffCode(event.target.value as TariffCode)}
+                  onChange={(event) => {
+                    setTariffCode(event.target.value as TariffCode);
+                    setTariffBaseOverride(null);
+                    touchTariffForm();
+                  }}
                   fullWidth
                 >
                   {TARIFF_CODES.map((code) => (
@@ -489,20 +771,162 @@ const Admin: React.FC = () => {
                     </MenuItem>
                   ))}
                 </TextField>
-                {tariffCode !== 'FREE' ? (
+                {tariffCode === 'FREE' ? (
                   <TextField
-                    label="Срок, месяцев"
-                    type="number"
-                    value={tariffMonths}
-                    onChange={(event) => setTariffMonths(event.target.value)}
-                    inputProps={{ min: 1, max: 60 }}
-                    helperText="От 1 до 60 месяцев; срок считается от сегодняшнего дня"
+                    label="Причина отмены"
+                    value={tariffNote}
+                    onChange={(event) => {
+                      setTariffNote(event.target.value);
+                      touchTariffForm();
+                    }}
+                    required
+                    inputProps={{ maxLength: 120 }}
+                    helperText="Обязательно: почему снимаем тариф (до 120 символов, без ПДн)"
                     fullWidth
                   />
                 ) : (
-                  <Typography variant="caption" color="text.secondary">
-                    Бесплатный тариф: срок снимается, бессрочный grandfather отключается.
-                  </Typography>
+                  <>
+                    <TextField
+                      select
+                      label="Основание"
+                      value={tariffReason}
+                      onChange={(event) => {
+                        const next = event.target.value as TariffReason;
+                        setTariffReason(next);
+                        setTariffDuration(next === 'SUPPORT' ? '7' : '1');
+                        setTariffBaseOverride(null);
+                        touchTariffForm();
+                      }}
+                      fullWidth
+                    >
+                      {(Object.keys(REASON_LABELS) as TariffReason[]).map((reason) => (
+                        <MenuItem key={reason} value={reason}>
+                          {REASON_LABELS[reason]}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      label={tariffReason === 'SUPPORT' ? 'Срок, дней' : 'Срок, месяцев'}
+                      type="number"
+                      value={tariffDuration}
+                      onChange={(event) => {
+                        setTariffDuration(event.target.value);
+                        touchTariffForm();
+                      }}
+                      inputProps={{ min: 1, max: tariffReason === 'SUPPORT' ? 14 : 60 }}
+                      helperText={
+                        tariffReason === 'SUPPORT'
+                          ? 'От 1 до 14 дней (до конца дня МСК)'
+                          : tariffReason === 'PILOT'
+                            ? 'От 1 до 60 месяцев; больше 2 — только с проверкой'
+                            : 'От 1 до 60 календарных месяцев (31.01 + 1 → 28/29.02)'
+                      }
+                      fullWidth
+                    />
+                    <TextField
+                      label={noteLabel}
+                      value={tariffNote}
+                      onChange={(event) => {
+                        setTariffNote(event.target.value);
+                        touchTariffForm();
+                      }}
+                      required={
+                        tariffReason === 'PAYMENT' || tariffReason === 'COMPENSATION'
+                      }
+                      inputProps={{ maxLength: 120 }}
+                      helperText="До 120 символов; без ФИО, телефонов, паспортных данных"
+                      fullWidth
+                    />
+                    {tariffPreview && (
+                      <FormControl>
+                        <FormLabel sx={{ fontSize: '0.85rem' }}>База расчёта срока</FormLabel>
+                        <RadioGroup
+                          row
+                          value={tariffBaseOverride ?? tariffPreview.base ?? 'NOW'}
+                          onChange={(event) => {
+                            setTariffBaseOverride(event.target.value as TariffBase);
+                            touchTariffForm();
+                          }}
+                        >
+                          <FormControlLabel
+                            value="EXPIRE"
+                            disabled={!tariffPreview.canExpire}
+                            control={<Radio size="small" />}
+                            label="Продлить от даты окончания"
+                          />
+                          <FormControlLabel
+                            value="NOW"
+                            control={<Radio size="small" />}
+                            label="От сегодня"
+                          />
+                        </RadioGroup>
+                      </FormControl>
+                    )}
+                  </>
+                )}
+                {previewLoading && (
+                  <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                    <CircularProgress size={20} />
+                  </Box>
+                )}
+                {previewError && <Alert severity="warning">{previewError}</Alert>}
+                {tariffPreview && (
+                  <Alert severity={tariffPreview.needsConfirm ? 'warning' : 'info'} icon={false}>
+                    <Typography variant="body2" fontWeight={600}>
+                      {previewHeadline}
+                    </Typography>
+                    {tariffPreview.action === 'GRANT' && (
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                        +{tariffPreview.duration}{' '}
+                        {tariffPreview.durationUnit === 'DAY' ? 'дн.' : 'мес.'} · база:{' '}
+                        {tariffPreview.base === 'EXPIRE' ? 'дата окончания' : 'от сегодня'}
+                        {tariffPreview.remainingDays > 0
+                          ? ` · остаток ${tariffPreview.remainingDays} дн.`
+                          : ''}
+                      </Typography>
+                    )}
+                    {tariffPreview.lostDays > 0 && (
+                      <Typography
+                        variant="caption"
+                        color="error.main"
+                        display="block"
+                        sx={{ mt: 0.5 }}
+                      >
+                        Сгорит {tariffPreview.lostDays} дн.
+                      </Typography>
+                    )}
+                    {tariffPreview.warnings.map((warning) => (
+                      <Typography
+                        key={warning}
+                        variant="caption"
+                        display="block"
+                        sx={{ mt: 0.5, color: 'warning.dark' }}
+                      >
+                        • {warning}
+                      </Typography>
+                    ))}
+                  </Alert>
+                )}
+                {needsConfirm && (
+                  <Alert severity="warning">
+                    <Typography variant="body2" fontWeight={600}>
+                      {confirmMessage}
+                    </Typography>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      sx={{ mt: 1, bgcolor: 'background.paper' }}
+                      label={`Введите ${confirmTargetLabel} для подтверждения`}
+                      value={confirmEmailInput}
+                      onChange={(event) => setConfirmEmailInput(event.target.value)}
+                      error={confirmEmailInput.length > 0 && !confirmMatches}
+                      helperText={
+                        confirmMatches
+                          ? 'Подтверждено'
+                          : 'Точно как email пользователя (без учёта регистра)'
+                      }
+                    />
+                  </Alert>
                 )}
               </Stack>
             </DialogContent>
@@ -512,10 +936,20 @@ const Admin: React.FC = () => {
               </Button>
               <Button
                 variant="contained"
+                color={tariffCode === 'FREE' ? 'warning' : 'primary'}
                 onClick={() => void handleGrant()}
-                disabled={savingTariff}
+                disabled={
+                  savingTariff ||
+                  previewLoading ||
+                  !tariffPreview ||
+                  (needsConfirm && !confirmMatches)
+                }
               >
-                {savingTariff ? 'Сохраняем…' : 'Выдать'}
+                {savingTariff
+                  ? 'Сохраняем…'
+                  : tariffCode === 'FREE'
+                    ? 'Сбросить на Старт'
+                    : 'Сохранить'}
               </Button>
             </DialogActions>
           </>
