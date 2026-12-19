@@ -58,9 +58,45 @@ const pgCommand = (tool, args, container) => {
 
 const pgEnv = (conn) => ({ ...process.env, PGPASSWORD: conn.password });
 
+/**
+ * ⭐ №458: параметры подключения для локальных утилит pg.
+ * В docker-режиме утилиты работают через сокет внутри контейнера БД (host/port не нужны).
+ * В local-режиме (сервер/Cron-контейнер) обязательно передаём -h/-p из DATABASE_URL —
+ * без них pg_dump/psql/pg_restore пытаются подключиться к локальному сокету и падают.
+ */
+const connectionArgs = (conn, container) => {
+  if (container) return [];
+  const args = ['-h', conn.host || 'localhost'];
+  if (conn.port) args.push('-p', String(conn.port));
+  return args;
+};
+
+const needsConnectionArgs = (tool, args, container) => {
+  if (container) return false;
+  if (tool === 'pg_dump' || tool === 'psql') return true;
+  if (tool === 'pg_restore') return args.includes('-d') || args.includes('--dbname');
+  return false;
+};
+
 /** Выполняет SQL и возвращает stdout (для psql -t -A). */
 const psql = (conn, database, sql, container) => {
-  const { cmd, args } = pgCommand('psql', ['-U', conn.user, '-d', database, '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-c', sql], container);
+  const { cmd, args } = pgCommand(
+    'psql',
+    [
+      ...connectionArgs(conn, container),
+      '-U',
+      conn.user,
+      '-d',
+      database,
+      '-t',
+      '-A',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      sql,
+    ],
+    container,
+  );
   return execFileSync(cmd, args, {
     encoding: 'utf8',
     env: pgEnv(conn),
@@ -71,7 +107,10 @@ const psql = (conn, database, sql, container) => {
 /** Копирование stdout утилиты в файл (pg_dump). */
 const runToolToFile = (tool, args, filePath, conn, container) =>
   new Promise((resolve, reject) => {
-    const { cmd, args: finalArgs } = pgCommand(tool, args, container);
+    const fullArgs = needsConnectionArgs(tool, args, container)
+      ? [...connectionArgs(conn, container), ...args]
+      : args;
+    const { cmd, args: finalArgs } = pgCommand(tool, fullArgs, container);
     const child = spawn(cmd, finalArgs, { env: pgEnv(conn), stdio: ['ignore', 'pipe', 'pipe'] });
     const out = fs.createWriteStream(filePath);
     let stderr = '';
@@ -89,7 +128,10 @@ const runToolToFile = (tool, args, filePath, conn, container) =>
 /** Чтение файла в stdin утилиты (pg_restore / pg_restore -l). */
 const runToolFromFile = (tool, args, filePath, conn, container) =>
   new Promise((resolve, reject) => {
-    const { cmd, args: finalArgs } = pgCommand(tool, args, container);
+    const fullArgs = needsConnectionArgs(tool, args, container)
+      ? [...connectionArgs(conn, container), ...args]
+      : args;
+    const { cmd, args: finalArgs } = pgCommand(tool, fullArgs, container);
     const child = spawn(cmd, finalArgs, { env: pgEnv(conn), stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
