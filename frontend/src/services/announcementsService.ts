@@ -18,7 +18,10 @@ export interface AnnouncementsResponse {
 }
 
 export const fetchActiveAnnouncements = async (): Promise<AnnouncementsResponse> => {
-  const { data } = await api.get<AnnouncementsResponse>('/announcements/active');
+  // t — чтобы браузер/прокси не отдали закэшированный ответ при опросе
+  const { data } = await api.get<AnnouncementsResponse>('/announcements/active', {
+    params: { t: Date.now() },
+  });
   return data;
 };
 

@@ -58,6 +58,15 @@ const NotificationsBell: React.FC = () => {
     void load(false);
   }, [load]);
 
+  // ⭐ №460: новые объявления подтягиваем без перезагрузки — опрос раз в 30 с,
+  // пока вкладка/приложение на экране (при возврате на вкладку — ещё и useRefreshOnFocus).
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
   useRefreshOnFocus(() => {
     void load(true);
   }, { minIntervalMs: 60_000 });
