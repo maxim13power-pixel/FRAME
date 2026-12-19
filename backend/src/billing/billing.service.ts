@@ -5,6 +5,7 @@
 import { Injectable } from '@nestjs/common';
 import { Plan, PlanCode, Subscription } from '@prisma/client';
 import { createHash, createHmac } from 'node:crypto';
+import { getPaymentsConfig } from '../payments/payments.config';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Часовой пояс биллингового периода (МСК) — счётчики сбрасываются по календарному месяцу. */
@@ -53,6 +54,9 @@ export interface BillingSnapshot {
   periodEnd: Date | null;
   /** включён ли реальный запрет создания (этап 1) */
   enforced: boolean;
+  /** ⭐ №464: показывать ли кнопку «Оплатить» */
+  paymentsEnabled: boolean;
+  paymentProvider: 'mock' | 'yookassa';
   usage: UsageView;
   /** остатки по лимитам */
   left: {
@@ -237,6 +241,7 @@ export class BillingService {
     const usage = await this.getUsage(userId, sub);
     const leftOf = (max: number | null, used: number) =>
       max == null ? null : Math.max(0, max - used);
+    const payments = getPaymentsConfig(); // ⭐ №464: кнопка «Оплатить» в «Настройках»
 
     return {
       plan: toPlanView(plan),
@@ -245,6 +250,8 @@ export class BillingService {
       grandfather: sub?.grandfather ?? false,
       periodEnd: sub?.periodEnd ?? null,
       enforced: this.enforced,
+      paymentsEnabled: payments.available,
+      paymentProvider: payments.provider,
       usage,
       left: {
         objects: Math.max(0, plan.maxObjects - usage.objects),
@@ -541,6 +548,7 @@ export class BillingService {
     const code = this.resolvePlanCode(sub, now);
     const plan = await this.getPlan(code);
     const activePaid = code !== 'FREE';
+    const payments = getPaymentsConfig(); // ⭐ №464: показывать ли кнопку «Оплатить»
     return {
       code: plan.code,
       name: plan.name,
@@ -548,6 +556,8 @@ export class BillingService {
       grandfather: activePaid && Boolean(sub?.grandfather),
       status: activePaid ? (sub?.status ?? 'ACTIVE') : 'ACTIVE',
       source: activePaid ? (sub?.source ?? 'MANUAL') : 'MANUAL',
+      paymentsEnabled: payments.available,
+      paymentProvider: payments.provider,
     };
   }
 

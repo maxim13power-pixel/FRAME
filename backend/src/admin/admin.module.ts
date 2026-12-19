@@ -11,5 +11,6 @@ import { AdminService } from './admin.service';
   imports: [AnnouncementsModule, BillingModule],
   controllers: [AdminController],
   providers: [AdminService, AdminGuard],
+  exports: [AdminService],
 })
 export class AdminModule {}

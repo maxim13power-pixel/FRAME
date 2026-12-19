@@ -42,6 +42,8 @@ model User {
   accessSnapshots        AccessSnapshot[] @relation("AccessSnapshots")
   // ⭐ №404: подписка аккаунта (см. docs/PRICING.md). Один пользователь = один аккаунт.
   subscription           Subscription?
+  // ⭐ №464: платежи за тариф (ЮKassa-ready; MOCK — только для тестов)
+  payments               Payment[]
   // ⭐ №405: авторизации PDF-экспорта (идемпотентность по содержимому документа)
   pdfExportAuth          PdfExportAuthorization[] @relation("AccountPdfExports")
   // ⭐ №419: внешние авторизации (Яндекс ID, позже VK). Ключ — provider + providerUserId,
@@ -1060,4 +1062,45 @@ model SubscriptionGrant {
 
   @@index([userId, createdAt])
   @@map("subscription_grants")
+}
+
+// ⭐ №464: платёж за тариф. ЮKassa-ready: провайдер YOOKASSA — боевой, MOCK — только для тестов.
+// Один платёж = один успешный грант (grantId), идемпотентность по idempotencyKey и providerPaymentId.
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELED
+}
+
+enum PaymentProvider {
+  MOCK
+  YOOKASSA
+}
+
+model Payment {
+  id                Int             @id @default(autoincrement())
+  userId            Int
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planCode          PlanCode
+  /// Срок подписки в календарных месяцах (1…60)
+  months            Int
+  /// Сумма к оплате в рублях (priceMonthly × months, без копеек)
+  amount            Int
+  currency          String          @default("RUB")
+  status            PaymentStatus   @default(PENDING)
+  provider          PaymentProvider @default(MOCK)
+  /// ID платежа у провайдера (ЮKassa) — входящий вебхук ищем по нему
+  providerPaymentId String?         @unique
+  /// Ссылка на страницу оплаты (redirect) у провайдера
+  confirmationUrl   String?
+  idempotencyKey    String          @unique
+  /// Выданный грант тарифа (SubscriptionGrant.id) — защита от повторного продления
+  grantId           Int?
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("payments")
 }

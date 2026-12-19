@@ -892,6 +892,7 @@ export class AdminService {
     dto: SetTariffDto,
     actorUserId: number,
     now: Date = new Date(),
+    options: { source?: 'MANUAL' | 'PAYMENT' } = {},
   ) {
     const ctx = await this.getTariffContext(userId, now);
     const plan = this.buildTariffPlan(ctx, dto, now);
@@ -960,7 +961,7 @@ export class AdminService {
     const data = {
       planCode: plan.code,
       status: 'ACTIVE' as const,
-      source: 'MANUAL' as const,
+      source: options.source ?? ('MANUAL' as const),
       periodEnd: plan.newPeriodEnd,
       grandfather: false,
     };

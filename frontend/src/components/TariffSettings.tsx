@@ -27,20 +27,45 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import TelegramIcon from '@mui/icons-material/Telegram';
 import { useAuth } from '../contexts/AuthContext';
 import { getApiErrorMessage } from '../utils/errors';
 import { SUPPORT_EMAIL, TELEGRAM_URL } from '../utils/contacts';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
-import { fetchBillingMe, fetchBillingPlans } from '../services/billingService';
-import type { BillingPlanLimits, BillingSnapshot } from '../services/billingService';
+import {
+  confirmMockPayment,
+  createPayment,
+  fetchBillingMe,
+  fetchBillingPlans,
+  fetchMyPayments,
+} from '../services/billingService';
+import type {
+  BillingPlanLimits,
+  BillingSnapshot,
+  PayablePlanCode,
+  PaymentView,
+} from '../services/billingService';
 
 const SOURCE_LABELS: Record<string, string> = {
   PAYMENT: 'оплата',
   PROMO: 'промо',
   GRANDFATHER: 'grandfather',
   MANUAL: 'выдан вручную',
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'ожидает оплаты',
+  SUCCEEDED: 'оплачен',
+  CANCELED: 'отменён',
+};
+
+const newPaymentKey = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `pay-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 };
 
 const fmtPlanDate = (iso: string | null | undefined) => {
@@ -110,6 +135,16 @@ const TariffSettings: React.FC = () => {
   const [request, setRequest] = useState<{ plan: BillingPlanLimits; action: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
+  // ⭐ №464: онлайн-оплата (когда paymentsEnabled=true; иначе — заявка в поддержку)
+  const [payFlow, setPayFlow] = useState<{
+    plan: BillingPlanLimits;
+    months: number;
+    key: string;
+  } | null>(null);
+  const [payment, setPayment] = useState<PaymentView | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState('');
+  const [payments, setPayments] = useState<PaymentView[]>([]);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -120,6 +155,13 @@ const TariffSettings: React.FC = () => {
       const [snap, list] = await Promise.all([fetchBillingMe(), fetchBillingPlans()]);
       setSnapshot(snap);
       setPlans(list);
+      if (snap.paymentsEnabled) {
+        try {
+          setPayments(await fetchMyPayments());
+        } catch {
+          // список платежей не критичен для блока тарифа
+        }
+      }
     } catch (err: unknown) {
       if (!silent) setLoadError(getApiErrorMessage(err, 'Не удалось загрузить тариф'));
     } finally {
@@ -158,6 +200,50 @@ const TariffSettings: React.FC = () => {
     setCopyError('');
     setRequest({ plan, action });
   };
+
+  // ⭐ №464: онлайн-оплата — создаём платёж (идемпотентный ключ на диалог), затем
+  // для ЮKassa ведём на confirmationUrl, для mock — подтверждаем тестовой оплатой.
+  const startPayment = (plan: BillingPlanLimits) => {
+    setPayment(null);
+    setPayError('');
+    setPayFlow({ plan, months: Number(months), key: newPaymentKey() });
+  };
+
+  const payNow = async () => {
+    if (!payFlow) return;
+    setPayBusy(true);
+    setPayError('');
+    try {
+      const created = await createPayment({
+        planCode: payFlow.plan.code as PayablePlanCode,
+        months: payFlow.months,
+        idempotencyKey: payFlow.key,
+      });
+      setPayment(created);
+    } catch (err: unknown) {
+      setPayError(getApiErrorMessage(err, 'Не удалось создать платёж'));
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  const confirmMock = async () => {
+    if (!payment) return;
+    setPayBusy(true);
+    setPayError('');
+    try {
+      const done = await confirmMockPayment(payment.id);
+      setPayment(done);
+      await load(true);
+    } catch (err: unknown) {
+      setPayError(getApiErrorMessage(err, 'Не удалось подтвердить оплату'));
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  const planNameOf = (code: string) =>
+    plans.find((plan) => plan.code === code)?.name ?? code;
 
   const copyRequest = async () => {
     if (!request) return;
@@ -370,11 +456,23 @@ const TariffSettings: React.FC = () => {
                       <Button
                         size="small"
                         variant={current ? 'contained' : 'outlined'}
-                        startIcon={<MailOutlineIcon />}
-                        onClick={() => openRequest(plan, current ? 'Продлить' : 'Подключить')}
+                        startIcon={
+                          snapshot.paymentsEnabled ? <CreditCardIcon /> : <MailOutlineIcon />
+                        }
+                        onClick={() =>
+                          snapshot.paymentsEnabled
+                            ? startPayment(plan)
+                            : openRequest(plan, current ? 'Продлить' : 'Подключить')
+                        }
                         sx={{ mt: 'auto' }}
                       >
-                        {current ? 'Продлить' : 'Запросить переход'}
+                        {snapshot.paymentsEnabled
+                          ? current
+                            ? 'Продлить'
+                            : 'Подключить'
+                          : current
+                            ? 'Продлить'
+                            : 'Запросить переход'}
                       </Button>
                     ) : current ? null : (
                       <Typography variant="caption" color="text.secondary">
@@ -387,9 +485,38 @@ const TariffSettings: React.FC = () => {
             </Box>
 
             <Typography variant="caption" color="text.secondary">
-              Онлайн-оплата подключается. Пока тариф включает администратор: нажмите на тариф —
-              покажем готовый текст заявки, его можно скопировать или отправить в поддержку.
+              {snapshot.paymentsEnabled
+                ? 'Оплата откроется на странице платёжного провайдера; тариф включится автоматически после оплаты.'
+                : 'Онлайн-оплата подключается. Пока тариф включает администратор: нажмите на тариф — покажем готовый текст заявки, его можно скопировать или отправить в поддержку.'}
             </Typography>
+
+            {snapshot.paymentsEnabled && payments.length > 0 && (
+              <>
+                <Divider sx={{ my: 0.5 }} />
+                <Typography variant="subtitle2" fontWeight={700}>
+                  Мои платежи
+                </Typography>
+                <Stack spacing={0.5}>
+                  {payments.slice(0, 5).map((item) => (
+                    <Box
+                      key={item.id}
+                      sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        {fmtPlanDate(item.createdAt)} · {planNameOf(item.planCode)} на {item.months}{' '}
+                        мес. · {fmtNumber(item.amount)} ₽
+                      </Typography>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={item.status === 'SUCCEEDED' ? 'success' : item.status === 'CANCELED' ? 'default' : 'warning'}
+                        label={PAYMENT_STATUS_LABELS[item.status] ?? item.status}
+                      />
+                    </Box>
+                  ))}
+                </Stack>
+              </>
+            )}
           </Stack>
         ) : null}
       </AccordionDetails>
@@ -463,6 +590,108 @@ const TariffSettings: React.FC = () => {
             </>
           )}
           <Button onClick={() => setRequest(null)} sx={{ ml: { sm: 'auto' } }}>
+            Закрыть
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ⭐ №464: онлайн-оплата тарифа */}
+      <Dialog
+        open={!!payFlow}
+        onClose={() => {
+          if (!payBusy) {
+            setPayFlow(null);
+            setPayment(null);
+          }
+        }}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={{ sx: { borderRadius: 2, mx: { xs: 1.5, sm: 'auto' } } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
+          {payFlow ? `Оплата тарифа «${payFlow.plan.name}»` : 'Оплата тарифа'}
+        </DialogTitle>
+        <DialogContent>
+          {payFlow && (
+            <Stack spacing={1.5}>
+              <Typography variant="body2">
+                Срок: <b>{payFlow.months} мес.</b> · к оплате{' '}
+                <b>{fmtNumber(payFlow.plan.priceMonthly * payFlow.months)} ₽</b>
+              </Typography>
+              {!payment && (
+                <Typography variant="body2" color="text.secondary">
+                  {snapshot?.paymentProvider === 'mock'
+                    ? 'Включён тестовый режим оплаты: деньги не списываются, подтверждение — кнопкой ниже.'
+                    : 'После нажатия откроется защищённая страница оплаты. Тариф включится автоматически после успешной оплаты.'}
+                </Typography>
+              )}
+              {payment && payment.status === 'SUCCEEDED' && (
+                <Alert severity="success">
+                  Оплата получена. Тариф подключён — обновите страницу или подождите пару секунд,
+                  чтобы увидеть новый срок.
+                </Alert>
+              )}
+              {payment && payment.status === 'CANCELED' && (
+                <Alert severity="warning">
+                  Платёж отменён. Создайте новый, если хотите оплатить.
+                </Alert>
+              )}
+              {payment && payment.status === 'PENDING' && payment.provider === 'YOOKASSA' && (
+                <Alert severity="info">
+                  Платёж создан. Перейдите на страницу оплаты — после оплаты тариф включится сам.
+                </Alert>
+              )}
+              {payment && payment.status === 'PENDING' && payment.provider === 'MOCK' && (
+                <Alert severity="info">
+                  Платёж №{payment.id} создан (тестовый режим). Нажмите «Я оплатил (тест)», чтобы
+                  подтвердить оплату.
+                </Alert>
+              )}
+              {payError && <Alert severity="error">{payError}</Alert>}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
+          {!payment && (
+            <Button
+              variant="contained"
+              startIcon={<CreditCardIcon />}
+              disabled={payBusy}
+              onClick={() => void payNow()}
+            >
+              {payBusy
+                ? 'Создаём платёж…'
+                : `Оплатить ${
+                    payFlow ? fmtNumber(payFlow.plan.priceMonthly * payFlow.months) : ''
+                  } ₽`}
+            </Button>
+          )}
+          {payment &&
+            payment.status === 'PENDING' &&
+            payment.provider === 'YOOKASSA' &&
+            payment.confirmationUrl && (
+              <Button
+                variant="contained"
+                component="a"
+                href={payment.confirmationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Перейти к оплате
+              </Button>
+            )}
+          {payment && payment.status === 'PENDING' && payment.provider === 'MOCK' && (
+            <Button variant="contained" disabled={payBusy} onClick={() => void confirmMock()}>
+              {payBusy ? 'Подтверждаем…' : 'Я оплатил (тест)'}
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              setPayFlow(null);
+              setPayment(null);
+            }}
+            sx={{ ml: { sm: 'auto' } }}
+          >
             Закрыть
           </Button>
         </DialogActions>

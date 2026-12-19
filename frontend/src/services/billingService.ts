@@ -11,6 +11,8 @@ export interface BillingSummary {
   grandfather: boolean;
   status: string;
   source: string;
+  paymentsEnabled: boolean;
+  paymentProvider: 'mock' | 'yookassa';
 }
 
 export interface BillingPlanLimits {
@@ -35,6 +37,8 @@ export interface BillingSnapshot {
   grandfather: boolean;
   periodEnd: string | null;
   enforced: boolean;
+  paymentsEnabled: boolean;
+  paymentProvider: 'mock' | 'yookassa';
   usage: {
     objects: number;
     rows: number;
@@ -69,5 +73,41 @@ export const fetchBillingPlans = async (): Promise<BillingPlanLimits[]> => {
 
 export const fetchBillingMe = async (): Promise<BillingSnapshot> => {
   const { data } = await api.get<BillingSnapshot>('/billing/me');
+  return data;
+};
+
+// ⭐ №464: онлайн-оплата тарифа (ЮKassa-ready; mock — только для тестов)
+export type PaymentStatusCode = 'PENDING' | 'SUCCEEDED' | 'CANCELED';
+export type PayablePlanCode = 'FOREMAN' | 'TEAM';
+
+export interface PaymentView {
+  id: number;
+  planCode: PayablePlanCode;
+  months: number;
+  amount: number;
+  currency: string;
+  status: PaymentStatusCode;
+  provider: 'MOCK' | 'YOOKASSA';
+  confirmationUrl: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export const createPayment = async (payload: {
+  planCode: PayablePlanCode;
+  months: number;
+  idempotencyKey: string;
+}): Promise<PaymentView> => {
+  const { data } = await api.post<PaymentView>('/billing/payments', payload);
+  return data;
+};
+
+export const fetchMyPayments = async (): Promise<PaymentView[]> => {
+  const { data } = await api.get<PaymentView[]>('/billing/payments/my');
+  return data;
+};
+
+export const confirmMockPayment = async (id: number): Promise<PaymentView> => {
+  const { data } = await api.post<PaymentView>(`/billing/payments/${id}/mock-confirm`);
   return data;
 };

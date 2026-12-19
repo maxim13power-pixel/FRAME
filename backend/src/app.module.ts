@@ -29,6 +29,7 @@ import { TelemetryModule } from './telemetry/telemetry.module'; // ⭐ №396: �
 import { BillingModule } from './billing/billing.module'; // ⭐ №404: тарифы и лимиты
 import { AdminModule } from './admin/admin.module'; // ⭐ №457: админка MVP
 import { AnnouncementsModule } from './announcements/announcements.module'; // ⭐ №460: объявления
+import { PaymentsModule } from './payments/payments.module'; // ⭐ №464: онлайн-оплата тарифа
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -62,6 +63,7 @@ import { AnnouncementsModule } from './announcements/announcements.module'; // �
     BillingModule, // ⭐ №404: тарифы и лимиты (этап 0 — чтение)
     AdminModule, // ⭐ №457: админка MVP (только ADMIN)
     AnnouncementsModule, // ⭐ №460: объявления для колокольчика
+    PaymentsModule, // ⭐ №464: оплата тарифа (ЮKassa-ready, mock) — за флагом PAYMENTS_ENABLED
   ],
   controllers: [AppController],
   providers: [AppService],

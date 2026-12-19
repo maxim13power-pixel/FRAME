@@ -35,6 +35,14 @@ const makeService = () => {
   return { service, prisma };
 };
 
+// ⭐ №464: признаки онлайн-оплаты в сводке зависят от env — в тестах фиксируем «выключено»
+beforeEach(() => {
+  delete process.env.PAYMENTS_ENABLED;
+  delete process.env.PAYMENTS_PROVIDER;
+  delete process.env.PAYMENTS_ALLOW_MOCK;
+  delete process.env.NODE_ENV;
+});
+
 describe('BillingService.getSummary (№462)', () => {
   it('нет подписки → Старт, без срока и grandfather', async () => {
     const { service, prisma } = makeService();
@@ -48,6 +56,8 @@ describe('BillingService.getSummary (№462)', () => {
       grandfather: false,
       status: 'ACTIVE',
       source: 'MANUAL',
+      paymentsEnabled: false,
+      paymentProvider: 'mock',
     });
   });
 
@@ -72,6 +82,8 @@ describe('BillingService.getSummary (№462)', () => {
       grandfather: false,
       status: 'ACTIVE',
       source: 'PAYMENT',
+      paymentsEnabled: false,
+      paymentProvider: 'mock',
     });
   });
 
@@ -114,7 +126,20 @@ describe('BillingService.getSummary (№462)', () => {
       grandfather: true,
       status: 'ACTIVE',
       source: 'GRANDFATHER',
+      paymentsEnabled: false,
+      paymentProvider: 'mock',
     });
+  });
+
+  it('онлайн-оплата включена (mock, не production) → paymentsEnabled=true', async () => {
+    process.env.PAYMENTS_ENABLED = 'true';
+    process.env.PAYMENTS_PROVIDER = 'mock';
+    const { service, prisma } = makeService();
+    prisma.subscription.findUnique.mockResolvedValue(null);
+    prisma.plan.findUnique.mockResolvedValue(planRow());
+    const res = await service.getSummary(7, NOW);
+    expect(res.paymentsEnabled).toBe(true);
+    expect(res.paymentProvider).toBe('mock');
   });
 });
 
