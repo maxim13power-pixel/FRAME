@@ -1053,8 +1053,8 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   130 объектов, manifest; PG 17.5 / клиент 17.12). Прод-restore drill из S3-копии в отдельный
   `postgres:17-alpine`: 865 мс, 37 таблиц, 11 users / 9 objects / 32 projects / 931 materials /
   54 fixes / 54 photos / 8 migrations / 3 plans; контейнер удалён. Владельцу: вернуть расписание
-  `0 3 * * *` (тестовое `* * * * *` дало дубли 09-02/09-03). Дальше: sweep сирот S3, TTL DNS reg.ru,
-  lifecycle старых версий S3.
+  `0 3 * * *` (тестовое `* * * * *` дало дубли 09-02…09-06 — удалены, остался `09-01`). Дальше:
+  sweep сирот S3, TTL DNS reg.ru, lifecycle старых версий S3.
 - §279 — **админка /admin (MVP) (№457, 18.12.2026)**: модуль `backend/src/admin/` — `AdminGuard`
   (роль ADMIN читается из БД, 401/403), `GET /admin/stats` (пользователи всего/7/30 дней, объекты,
   проекты, строки, фиксации, фото, действующие тарифы по планам), `GET /admin/users?search=&page=`

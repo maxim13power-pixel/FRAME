@@ -7859,9 +7859,9 @@ Enabled`, `s3:versioning test` зелёный; реальный `db-backup --s3 
 Локальный прогон `DB_PG_MODE=local` (backup/restore) после фикса — backup OK, `pg_restore -l` OK.
 
 НЕ ДОВЕРЕНО / ЗАМЕЧАНИЯ:
-- Владельцу: **вернуть расписание `0 3 * * *`** в `frame-backup-cron` (после теста с `* * * * *`
-  в S3 есть дубли `09-02`/`09-03`; ротация `BACKUP_KEEP_REMOTE=14` уберёт их сама или удалить
-  `s3-versioning cleanup backups/2026-12-19_09-02/` и `.../09-03/`).
+- Расписание в `frame-backup-cron` возвращено владельцем на `0 3 * * *` (19.12.2026); тестовые дубли
+  `09-02…09-06` удалены через `s3-versioning cleanup` (по 5 версий), в S3 остался проверенный
+  `backups/2026-12-19_09-01/`.
 - Lifecycle для старых версий S3 (`NoncurrentVersionExpiration`) не настроен — рекомендация.
 - `PHOTO_STORAGE_DIR` на проде не проверялся — фото в S3, для Cron-режима не нужен.
 
