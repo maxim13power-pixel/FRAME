@@ -8,7 +8,7 @@
 > `backups/2026-12-19_09-01/`, прод-restore drill из S3 ✅ (37 таблиц, 865 мс), sweep сирот S3
 > (удалено 22 объекта от удалённого объекта 1115; теперь 108 = 108, сирот 0).
 > Осталось владельцу: TTL DNS в reg.ru — `frame-app.ru A` и `api.frame-app.ru CNAME` 86400 → 300.
-> Дальше: lifecycle старых версий S3 (`NoncurrentVersionExpiration`); «корзина» фото отложена.
+> Lifecycle старых версий S3 настроен (`frame-noncurrent-versions`, 30 дней). «Корзина» фото отложена.
 > Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
 > Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >

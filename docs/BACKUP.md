@@ -86,8 +86,10 @@ npm run s3:versioning -- cleanup _selftest/   # удалить все верси
 Проверено 19.12.2026 на боевом бакете: статус `Disabled → Enabled`; тестовый ключ
 `_selftest/versioning-check.txt` — 2 версии, маркер удаления, восстановление v1, очистка всех
 версий/маркеров. Версионирование в Timeweb нельзя выключить (только приостановить); старые
-версии занимают место в бакете — позже стоит повесить lifecycle `NoncurrentVersionExpiration`
-(например, 30 дней, см. docs Timeweb «Жизненный цикл объектов»).
+версии занимают место в бакете. **Lifecycle настроен 19.12.2026:** правило
+`frame-noncurrent-versions` (`NoncurrentVersionExpiration`: 30 дней) удаляет нетекущие версии
+старше 30 дней по всему бакету (`accounts/` и `backups/`); текущие объекты не затрагиваются.
+Управление: `npm run s3:versioning -- lifecycle status|set N|clear`.
 
 ### Прод на Amvera: включить регулярный бэкап (Cron Job)
 
