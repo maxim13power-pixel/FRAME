@@ -128,11 +128,19 @@ const runToolToFile = (tool, args, filePath, conn, container) =>
 /** Чтение файла в stdin утилиты (pg_restore / pg_restore -l). */
 const runToolFromFile = (tool, args, filePath, conn, container) =>
   new Promise((resolve, reject) => {
-    const fullArgs = needsConnectionArgs(tool, args, container)
+    const baseArgs = needsConnectionArgs(tool, args, container)
       ? [...connectionArgs(conn, container), ...args]
       : args;
+    // ⭐ №458: в local-режиме (Cron/сервер) файл доступен напрямую — передаём его
+    // аргументом, без пайпа в stdin (пайп давал EPIPE и прятал ошибку pg_restore).
+    // В docker-режиме файл на хосте, внутри контейнера его нет — оставляем stdin.
+    const useStdin = Boolean(container);
+    const fullArgs = useStdin ? baseArgs : [...baseArgs, filePath];
     const { cmd, args: finalArgs } = pgCommand(tool, fullArgs, container);
-    const child = spawn(cmd, finalArgs, { env: pgEnv(conn), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(cmd, finalArgs, {
+      env: pgEnv(conn),
+      stdio: [useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
@@ -142,7 +150,10 @@ const runToolFromFile = (tool, args, filePath, conn, container) =>
       if (code !== 0) reject(new Error(`${tool} завершился с кодом ${code}: ${stderr.slice(0, 2000)}`));
       else resolve({ stdout, stderr });
     });
-    fs.createReadStream(filePath).pipe(child.stdin);
+    if (useStdin) {
+      child.stdin.on('error', () => undefined);
+      fs.createReadStream(filePath).pipe(child.stdin);
+    }
   });
 
 /** sha256 файла — чтобы сравнивать копии и замечать битые. */
