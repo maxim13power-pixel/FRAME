@@ -86,8 +86,9 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
    тип домена «Свой»: `api.frame-app.ru` (проект backend) и `frame-app.ru` (проект frontend).
    Панель выдаст **TXT** (подтверждение владения) и **A** (IP Amvera) — внести их в зоне
    reg.ru (`ns1.reg.ru`/`ns2.reg.ru`), нажать «Применить». Сертификат Let's Encrypt выпускается сам.
-   **TTL для `frame-app.ru A` и `api.frame-app.ru CNAME` ставить `300`** (по умолчанию reg.ru даёт
-   86400 — переключение/переезд потом ждать сутки; проверено 19.12.2026: обе записи 86400).
+   **TTL для `frame-app.ru A`, `api` и `www` CNAME — `3600` (1h)** — в панели Per.py это минимум
+   (по умолчанию 86400; 300 недоступно). Проверено 19.12.2026: после смены авторитетные серверы
+   отдают 3600.
 7. **Frontend**: создать проект (node/browser, 290 ₽), `.\scripts\deploy-amvera.ps1 -App fe`.
    `VITE_API_BASE_URL=https://api.frame-app.ru` уже в `frontend/.env.production`.
 8. **Smoke**: регистрация (капча + письмо Яндекса), вход, объект → проект, приглашение прораба,
