@@ -19,6 +19,7 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import GroupsIcon from '@mui/icons-material/Groups';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'; // ⭐ №457
+import TariffChip from './TariffChip'; // ⭐ №462
 import Logo from './Logo';
 
 interface DrawerMenuProps {
@@ -114,6 +115,10 @@ const DrawerMenu: React.FC<DrawerMenuProps> = ({ open, onClose, onNavigate }) =>
               <Typography variant="caption" noWrap sx={{ color: 'text.secondary' }}>
                 {user?.email || user?.phone || ''}
               </Typography>
+              {/* ⭐ №462: чип тарифа под именем и email */}
+              <Box sx={{ mt: 0.5, display: 'flex' }}>
+                <TariffChip />
+              </Box>
             </Box>
           </ListItemButton>
         </Box>

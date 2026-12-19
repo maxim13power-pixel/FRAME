@@ -118,7 +118,10 @@ export class BillingService {
   }
 
   /** Использованные PDF в текущем периоде (при смене месяца читаем как 0). */
-  pdfUsed(sub: Subscription | null | undefined, now: Date = new Date()): number {
+  pdfUsed(
+    sub: Subscription | null | undefined,
+    now: Date = new Date(),
+  ): number {
     if (!sub) return 0;
     if (sub.pdfPeriod !== periodKey(now)) return 0;
     return sub.pdfUsed;
@@ -129,9 +132,15 @@ export class BillingService {
   }
 
   /** Подпись токена авторизации экспорта: exp + короткий хеш + HMAC. */
-  private signExportToken(userId: number, key: string, payloadHash: string, exp: number): string {
+  private signExportToken(
+    userId: number,
+    key: string,
+    payloadHash: string,
+    exp: number,
+  ): string {
     const payload = `${userId}|${key}|${payloadHash}|${exp}`;
-    const secret = process.env.EXPORT_TOKEN_SECRET || process.env.JWT_SECRET || 'frame-dev';
+    const secret =
+      process.env.EXPORT_TOKEN_SECRET || process.env.JWT_SECRET || 'frame-dev';
     return `${exp}.${payloadHash.slice(0, 16)}.${createHmac('sha256', secret).update(payload).digest('hex')}`;
   }
 
@@ -152,20 +161,38 @@ export class BillingService {
    * единственный «настоящий» счётчик — PDF-экспорты за месяц (он в subscriptions).
    * Аккаунт = объекты, где пользователь админ (AccessRole.CUSTOMER).
    */
-  async getUsage(userId: number, sub?: Subscription | null): Promise<UsageView> {
+  async getUsage(
+    userId: number,
+    sub?: Subscription | null,
+  ): Promise<UsageView> {
     const owned = await this.prisma.objectAccess.findMany({
-      where: { userId, role: 'CUSTOMER', revokedAt: null, object: { isArchived: false } },
+      where: {
+        userId,
+        role: 'CUSTOMER',
+        revokedAt: null,
+        object: { isArchived: false },
+      },
       select: { objectId: true },
     });
     const objectIds = [...new Set(owned.map((o) => o.objectId))];
     const pdfUsed = this.pdfUsed(sub);
 
     if (objectIds.length === 0) {
-      return { objects: 0, rows: 0, photos: 0, storageMb: 0, writers: 0, viewers: 0, pdfUsed };
+      return {
+        objects: 0,
+        rows: 0,
+        photos: 0,
+        storageMb: 0,
+        writers: 0,
+        viewers: 0,
+        pdfUsed,
+      };
     }
 
     const [rows, photoAgg, members] = await Promise.all([
-      this.prisma.material.count({ where: { project: { objectId: { in: objectIds } } } }),
+      this.prisma.material.count({
+        where: { project: { objectId: { in: objectIds } } },
+      }),
       this.prisma.materialPhoto.aggregate({
         where: { material: { project: { objectId: { in: objectIds } } } },
         _count: { _all: true },
@@ -173,14 +200,22 @@ export class BillingService {
         _sum: { sizeBytes: true, thumbBytes: true },
       }),
       this.prisma.objectAccess.findMany({
-        where: { objectId: { in: objectIds }, userId: { not: userId }, revokedAt: null },
+        where: {
+          objectId: { in: objectIds },
+          userId: { not: userId },
+          revokedAt: null,
+        },
         select: { userId: true, role: true },
       }),
     ]);
 
     const others = members.filter((m) => m.userId !== userId); // владелец не считается участником
-    const writers = new Set(others.filter((m) => m.role !== 'VIEWER').map((m) => m.userId)).size;
-    const viewers = new Set(others.filter((m) => m.role === 'VIEWER').map((m) => m.userId)).size;
+    const writers = new Set(
+      others.filter((m) => m.role !== 'VIEWER').map((m) => m.userId),
+    ).size;
+    const viewers = new Set(
+      others.filter((m) => m.role === 'VIEWER').map((m) => m.userId),
+    ).size;
 
     return {
       objects: objectIds.length,
@@ -200,7 +235,8 @@ export class BillingService {
     const sub = await this.getSubscription(userId);
     const plan = await this.getPlan(this.resolvePlanCode(sub));
     const usage = await this.getUsage(userId, sub);
-    const leftOf = (max: number | null, used: number) => (max == null ? null : Math.max(0, max - used));
+    const leftOf = (max: number | null, used: number) =>
+      max == null ? null : Math.max(0, max - used);
 
     return {
       plan: toPlanView(plan),
@@ -231,7 +267,12 @@ export class BillingService {
   async consumePdfExport(
     userId: number,
     now: Date = new Date(),
-  ): Promise<{ allowed: boolean; used: number; limit: number; left: number } | null> {
+  ): Promise<{
+    allowed: boolean;
+    used: number;
+    limit: number;
+    left: number;
+  } | null> {
     const sub = await this.getSubscription(userId);
     if (!sub) return null;
     const plan = await this.getPlan(this.resolvePlanCode(sub, now));
@@ -316,7 +357,12 @@ export class BillingService {
    */
   async authorizePdfExport(
     actorUserId: number,
-    input: { projectId: number; materialIds?: number[]; search?: string; categoryId?: number },
+    input: {
+      projectId: number;
+      materialIds?: number[];
+      search?: string;
+      categoryId?: number;
+    },
     now: Date = new Date(),
   ): Promise<{
     allowed: boolean;
@@ -332,8 +378,18 @@ export class BillingService {
     expiresAt?: string;
     reused?: boolean;
   }> {
-    const scope = await this.resolveProjectAccount(actorUserId, input.projectId);
-    const empty = { used: 0, limit: 0, left: 0, maxRows: 0, rows: 0, watermark: true };
+    const scope = await this.resolveProjectAccount(
+      actorUserId,
+      input.projectId,
+    );
+    const empty = {
+      used: 0,
+      limit: 0,
+      left: 0,
+      maxRows: 0,
+      rows: 0,
+      watermark: true,
+    };
     if (!scope) return { allowed: false, code: 'NO_ACCESS', ...empty };
 
     const accountId = scope.accountId;
@@ -341,7 +397,9 @@ export class BillingService {
     const plan = await this.getPlan(this.resolvePlanCode(sub, now));
     const key = periodKey(now);
     const usedBefore = this.pdfUsed(sub, now);
-    const { rows, lastUpdatedAt } = await this.projectDataVersion(input.projectId);
+    const { rows, lastUpdatedAt } = await this.projectDataVersion(
+      input.projectId,
+    );
 
     // ⭐ №408: матрица режимов — в off/shadow НИЧЕГО не списываем и знак не включаем.
     // off    — продукт как до биллинга: без лимитов и без знака;
@@ -352,7 +410,6 @@ export class BillingService {
       const wouldBlock =
         rows > plan.maxExportRows || usedBefore >= plan.maxPdfPerMonth;
       if (wouldBlock) {
-        // eslint-disable-next-line no-console
         console.warn(
           `[billing:would-block-export] mode=${mode} account=${accountId} actor=${actorUserId} project=${input.projectId} plan=${plan.code} rows=${rows} pdfUsed=${usedBefore} maxRows=${plan.maxExportRows} maxPdf=${plan.maxPdfPerMonth}`,
         );
@@ -388,7 +445,9 @@ export class BillingService {
 
     const canonical = JSON.stringify({
       projectId: input.projectId,
-      materialIds: input.materialIds?.length ? [...input.materialIds].sort((a, b) => a - b) : null,
+      materialIds: input.materialIds?.length
+        ? [...input.materialIds].sort((a, b) => a - b)
+        : null,
       search: input.search?.trim().toLowerCase() || null,
       categoryId: input.categoryId ?? null,
       rows,
@@ -396,21 +455,27 @@ export class BillingService {
     });
     const payloadHash = createHash('sha256').update(canonical).digest('hex');
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
-    const token = this.signExportToken(accountId, key, payloadHash, expiresAt.getTime());
+    const token = this.signExportToken(
+      accountId,
+      key,
+      payloadHash,
+      expiresAt.getTime(),
+    );
 
     type StakeResult = { reused: true } | { reused: false; used: number };
     let result: StakeResult;
     try {
-      result = await this.prisma.$transaction(async (tx) => {
-        const stake = await tx.$queryRaw<Array<{ id: number }>>`
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          const stake = await tx.$queryRaw<Array<{ id: number }>>`
           INSERT INTO "pdf_export_authorizations" ("accountId", "actorUserId", "projectId", "periodKey", "payloadHash")
           VALUES (${accountId}, ${actorUserId}, ${input.projectId}, ${key}, ${payloadHash})
           ON CONFLICT ("accountId", "periodKey", "payloadHash") DO NOTHING
           RETURNING "id"
         `;
-        if (stake.length === 0) return { reused: true as const };
+          if (stake.length === 0) return { reused: true as const };
 
-        const charge = await tx.$queryRaw<Array<{ pdfUsed: number }>>`
+          const charge = await tx.$queryRaw<Array<{ pdfUsed: number }>>`
           UPDATE "subscriptions"
              SET "pdfUsed" = CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" + 1 ELSE 1 END,
                  "pdfPeriod" = ${key},
@@ -419,9 +484,11 @@ export class BillingService {
              AND (CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" ELSE 0 END) < ${plan.maxPdfPerMonth}
           RETURNING "pdfUsed"
         `;
-        if (charge.length === 0) throw new Error('PDF_LIMIT');
-        return { reused: false as const, used: charge[0].pdfUsed };
-      }, { timeout: 15_000 });
+          if (charge.length === 0) throw new Error('PDF_LIMIT');
+          return { reused: false as const, used: charge[0].pdfUsed };
+        },
+        { timeout: 15_000 },
+      );
     } catch (err) {
       if (err instanceof Error && err.message === 'PDF_LIMIT') {
         const fresh = await this.getSubscription(accountId);
@@ -464,5 +531,48 @@ export class BillingService {
       reused: result.reused,
     };
   }
-}
 
+  /**
+   * ⭐ №462: лёгкая сводка тарифа для чипа в меню (без тяжёлого подсчёта usage).
+   * Возвращает эффективный тариф: истёк/CANCELED/нет подписки → Старт (FREE).
+   */
+  async getSummary(userId: number, now: Date = new Date()) {
+    const sub = await this.getSubscription(userId);
+    const code = this.resolvePlanCode(sub, now);
+    const plan = await this.getPlan(code);
+    const activePaid = code !== 'FREE';
+    return {
+      code: plan.code,
+      name: plan.name,
+      periodEnd: activePaid ? (sub?.periodEnd ?? null) : null,
+      grandfather: activePaid && Boolean(sub?.grandfather),
+      status: activePaid ? (sub?.status ?? 'ACTIVE') : 'ACTIVE',
+      source: activePaid ? (sub?.source ?? 'MANUAL') : 'MANUAL',
+    };
+  }
+
+  /**
+   * ⭐ №462: публичные тарифы для карточек в «Настройках».
+   * Только публичные поля (без служебных флагов и внутренних настроек).
+   */
+  async listPublicPlans() {
+    const plans = await this.prisma.plan.findMany({
+      where: { isPublic: true },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+    });
+    return plans.map((plan) => ({
+      code: plan.code,
+      name: plan.name,
+      priceMonthly: plan.priceMonthly,
+      maxObjects: plan.maxObjects,
+      maxRows: plan.maxRows,
+      maxPhotos: plan.maxPhotos,
+      maxStorageMb: plan.maxStorageMb,
+      maxPdfPerMonth: plan.maxPdfPerMonth,
+      maxExportRows: plan.maxExportRows,
+      maxWriters: plan.maxWriters,
+      maxViewers: plan.maxViewers,
+      historyMonths: plan.historyMonths,
+    }));
+  }
+}

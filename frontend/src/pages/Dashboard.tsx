@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-Box, Container,  useMediaQuery, useTheme,
+Box, Container, Typography, useMediaQuery, useTheme,
 Drawer, IconButton, List, ListItem, ListItemButton,
 ListItemIcon, ListItemText, Divider, Tooltip, Avatar,//InputAdornment
 } from '@mui/material';
@@ -27,6 +27,7 @@ import BottomNav from '../components/BottomNav';
 import DrawerMenu from '../components/DrawerMenu';
 import { MobileHeaderProvider } from '../contexts/MobileHeaderContext';
 import Logo from '../components/Logo'; // компонент логотипа
+import TariffChip from '../components/TariffChip'; // ⭐ №462: чип тарифа в меню
 import { useAuth } from '../contexts/AuthContext';
 
 // Цвета для пунктов меню
@@ -166,19 +167,25 @@ const SIDEBAR_HEADER_H = 64;
         <ListItemButton
           onClick={() => navigate('/settings')}
           aria-label="Профиль и настройки"
-          sx={{ py: 1.5, px: 2, gap: 1.5, '&:hover': { bgcolor: 'rgba(25, 118, 210, 0.08)' } }}
+          sx={{ py: 1.5, px: 2, gap: 1.5, alignItems: 'flex-start', '&:hover': { bgcolor: 'rgba(25, 118, 210, 0.08)' } }}
         >
         <ListItemIcon sx={{ minWidth: 40 }}>
           <Avatar sx={{ width: 36, height: 36, bgcolor: '#1976d2', fontSize: '1rem', fontWeight: 700 }}>
             {user?.name?.[0]?.toUpperCase() || <PersonIcon />}
           </Avatar>
         </ListItemIcon>
-        <ListItemText
-          primary={user?.name || 'Пользователь'}
-          secondary={user?.email || user?.phone || ''}
-          primaryTypographyProps={{ sx: { fontWeight: 600, color: '#04164b' } }}
-          secondaryTypographyProps={{ noWrap: true }}
-        />
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: '#04164b' }}>
+              {user?.name || 'Пользователь'}
+            </Typography>
+            <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block' }}>
+              {user?.email || user?.phone || ''}
+            </Typography>
+            {/* ⭐ №462: чип тарифа под именем и email */}
+            <Box sx={{ mt: 0.5, display: 'flex' }}>
+              <TariffChip />
+            </Box>
+          </Box>
       </ListItemButton>
     </Box>
   </Drawer>

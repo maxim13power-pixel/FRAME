@@ -37,6 +37,7 @@ import { fetchMyAccess } from '../services/accessService';
 import type { MyAccess } from '../services/accessService';
 import { logoutAll, changePassword } from '../services/authService';
 import { getApiErrorMessage } from '../utils/errors';
+import TariffSettings from '../components/TariffSettings'; // ⭐ №462: блок тарифа в настройках
 import { PASSWORD_RULE_TEXT, passwordIssue } from '../utils/password';
 
 const MAX_TABS = 5;
@@ -420,6 +421,9 @@ const goBack = useBackNavigation('/');
             </Stack>
           </AccordionDetails>
         </Accordion>
+
+        {/* ⭐ №462: тариф и оплата — рядом с профилем и паролем */}
+        <TariffSettings />
 
         <Divider sx={{ my: 2 }} />
         {/* ⭐ №160: срок действия текущей сессии (из exp в JWT) */}
