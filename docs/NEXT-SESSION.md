@@ -1,11 +1,13 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 18.12.2026 (после №458, часть 1) — читать первым.**
-> `main` = HEAD после №458 (часть 1: внесерверный бэкап S3 + Cron Job), дерево чистое (кроме `design/…`).
-> Сделано: `--upload` в S3 (`backups/`), `ops/backup-cron` + `deploy-amvera.ps1 -App backup -Fast`,
-> локальный mock-S3 и restore drill. Блокеры-владельцу: создать Cron Jobs проект + remote
-> `amvera-backup` + env, включить versioning S3 (с машины разработки S3 недоступен по сети).
-> Дальше: шаг 2 — versioning S3, шаг 3 — прод restore drill; «корзина» фото отложена.
+> **ОБНОВЛЕНИЕ 19.12.2026 (после №458) — читать первым.**
+> `main` = HEAD после №458 (внесерверный бэкап S3, versioning, Cron Job, restore drill), дерево
+> чистое (кроме `design/…`). Сделано: `--upload` в S3 (`backups/`), `ops/backup-cron` +
+> `deploy-amvera.ps1 -App backup -Fast`, versioning бакета включён и проверен (`s3:versioning`),
+> живой S3 smoke и restore drill из S3-копии (dev-данные) зелёные.
+> Осталось владельцу: создать Cron Jobs проект в Amvera + remote `amvera-backup` + env
+> (`DATABASE_URL`, `S3_*`) и расписание `0 0 3 * * ?`; затем прод-бэкап и прод-drill. «Корзина» фото
+> отложена; lifecycle старых версий S3 — рекомендация.
 > Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
 > Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >

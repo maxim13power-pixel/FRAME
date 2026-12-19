@@ -1039,6 +1039,12 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   строк, ✅). Блокеры: S3 с машины разработки не отвечает (таймаут) — versioning/живой upload не
   проверены; Cron Job в Amvera не создан (нужны проект, remote, env — владелец). Дальше: versioning S3
   → прод restore drill; корзина фото отложена.
+  **Дополнение 19.12.2026:** S3 снова доступен — versioning включён через API (`Disabled → Enabled`),
+  `scripts/s3-versioning.js` (`status|enable|test|cleanup`), тест v1/v2/удаление/восстановление/очистка
+  зелёный; живой `db-backup --s3 --upload` в `_selftest/` — 5 файлов / 7,76 МБ / 130 фото; скачали из
+  S3, sha256 и manifest совпали, `db:restore` — 937 мс, 36 таблиц / 4297 строк, ✅, архив фото 131
+  файл; тестовый префикс и версии удалены. Осталось: создать Cron Job (проект + remote `amvera-backup`
+  + env) и снять первый прод-бэкап/drill.
 - §279 — **админка /admin (MVP) (№457, 18.12.2026)**: модуль `backend/src/admin/` — `AdminGuard`
   (роль ADMIN читается из БД, 401/403), `GET /admin/stats` (пользователи всего/7/30 дней, объекты,
   проекты, строки, фиксации, фото, действующие тарифы по планам), `GET /admin/users?search=&page=`
