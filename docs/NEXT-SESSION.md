@@ -1,16 +1,75 @@
 # Передача в новую сессию (после №409)
 
-> **ОБНОВЛЕНИЕ 19.12.2026 (после №465) — читать первым.**
-> `main` = HEAD после №465 (быстрый фикс: «Подсказки разделов» — переключатель в «Настройках»,
-> `utils/sectionIntro.ts`), дерево чистое (кроме `design/…`); `origin/main` синхронизирован.
-> Перед этим №464 — онлайн-оплата тарифа (Payment, mock/ЮKassa, вебхук; `PAYMENTS_ENABLED=false`),
-> Jest 67/705; прод `index-CGDisff4.js`.
-> Дальше: 1) включить `BILLING_ENFORCE=shadow` на Amvera (отчёт «Лимиты тарифов» в `/admin`);
-> 2) тест оплаты с друзьями: `PAYMENTS_ENABLED=true PAYMENTS_PROVIDER=mock PAYMENTS_ALLOW_MOCK=true`;
-> 3) юрлицо → ключи ЮKassa + вебхук `https://api.frame-app.ru/billing/webhooks/yookassa`;
-> 4) №466 — оферта/чеки/возвраты, алерты админу. Проверить тумблер подсказок на устройствах.
-> Прод: `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
-> Локально: backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
+> ## 🚦 СТАРТ НОВОГО ЧАТА — прочитать это первым (состояние на 19.12.2026, после №465)
+>
+> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `aa9aec8` (№465),
+> поверх него docs-коммит передачи (см. `git log -1`); дерево чистое
+> (неотслеживаемые `design/frame-app`, `design/frame-desktop`, `design/frame-web` — макеты
+> дизайн-студии, НЕ трогать и НЕ коммитить). `origin/main` синхронизирован.
+>
+> **Обязательно прочитать в начале сессии:** этот файл (до конца блока «СТАРТ»), `PROJECT_STATUS.md`
+> (записи **№457–№465** — свежие сверху, ищи «## ⭐ №465»), `.clinerules/project.md`, `docs/HANDOFF.md`
+> (§§ по задачам, свежие сверху).
+>
+> **Прод:** фронт `https://frame-app.ru` → бэк `https://api.frame-app.ru` (Amvera, два проекта:
+> `frame-frontend` и `frame`/бэкенд; панель — единственное место прод-переменных). Деплой ТОЛЬКО из
+> этого/нового чата: `powershell -ExecutionPolicy Bypass -File scripts\deploy-amvera.ps1 -App all -Fast`
+> (сжатый коммит + force push, сборка ~1–3 мин; после — проверить бандл на `frame-app.ru` и `/health`).
+> **Локально:** backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (`backend/.env`); для живых
+> прогонов бэк запускают из `dist` на `:3101` (`$env:PORT='3101'`), тестовых юзеров `*@local.test`
+> создают Prisma-скриптом и УДАЛЯЮТ после проверки (SMTP в dev не нужен).
+>
+> **Сделано за 18–19.12.2026 (не переделывать, детали — в PROJECT_STATUS):**
+> - №457 админка `/admin` (stats/users/ручная выдача, только роль ADMIN, `backend/scripts/make-admin.js`);
+> - №458 бэкапы БД (`db:backup`, `db:restore`, offsite в отдельный git Amvera, cron-контейнер `ops/backup-cron`, 03:00 МСК), versioning S3 + lifecycle, restore drill выполнен;
+> - №459 sweep «сирот» S3 (`photos:sweep`), TTL DNS в reg.ru снижен до 300 (проверено по ns1.reg.ru);
+> - №460 колокольчик объявлений (опрос 30 с; прочитанные скрываются) + панель объявлений в `/admin`;
+> - №461 тариф 2.0 в админке: `subscription_grants`, preview «было → станет», основания
+>   PAYMENT/PILOT/COMPENSATION/SUPPORT, база NOW/EXPIRE, guard от сокращения/grandfather, typed-confirm,
+>   идемпотентность, фильтры «Требует внимания» (expiring/expired/noObjects/inactive);
+> - №462 тариф в «Настройках» + чип тарифа под именем/email в обоих меню; `/billing/summary`, `/billing/plans`;
+> - №463 отчёт «Лимиты тарифов» в `/admin` (`GET /admin/limits`: факт/лимит по 7 метрикам, over/≥80%,
+>   чип режима off/shadow/on, кнопка «Выдать тариф»);
+> - №464 онлайн-оплата (ЮKassa-ready): миграция `payments`, `POST /billing/payments` (идемпотентно,
+>   запрет сокращения срока), `GET /billing/payments/my`, `POST /billing/payments/:id/mock-confirm`,
+>   `POST /billing/webhooks/yookassa` (перепроверка статуса), выдача через №461 (`reason=PAYMENT`,
+>   `source=PAYMENT`); в «Настройках» диалог оплаты и «Мои платежи»; всё за `PAYMENTS_ENABLED=false`;
+> - №465 быстрый фикс: «Подсказки разделов» — тумблер в «Настройках» (`utils/sectionIntro.ts`).
+>
+> **Проверки на 19.12:** backend `tsc --noEmit` 0, frontend `tsc --noEmit` + `tsc -b --force` 0,
+> eslint изменённых файлов 0, `nest build` OK, **Jest 67 сьютов / 705 тестов**, `vite build` OK,
+> прод-бандл `index-CGDisff4.js`. Прод отвечает: `/admin/limits` → 401 без токена,
+> `/billing/payments/my` → 401, `/billing/webhooks/yookassa` (при mock) → 200 ignored.
+>
+> **Ждёт владельца (сделать руками):**
+> 1. Amvera backend: `BILLING_ENFORCE=shadow` → в `/admin` «Лимиты тарифов» покажет, кто сверх «Старта»;
+>    через неделю — `on`.
+> 2. Тест оплаты с друзьями: `PAYMENTS_ENABLED=true`, `PAYMENTS_PROVIDER=mock`, `PAYMENTS_ALLOW_MOCK=true`;
+>    после теста выключить (mock раздаёт тариф бесплатно).
+> 3. Когда появится юрлицо → `PAYMENTS_PROVIDER=yookassa` + `YOOKASSA_SHOP_ID/SECRET_KEY` + URL
+>    уведомлений `https://api.frame-app.ru/billing/webhooks/yookassa` (события payment.succeeded/canceled).
+> 4. Глазами на устройствах: чип тарифа, «Лимиты тарифов» в `/admin`, тумблер подсказок, диалог оплаты.
+> 5. Ответ бухгалтера по форме (ИП/ООО, НДС) → реквизиты в Terms/Privacy/оферту.
+>
+> **Следующая задача — №466 (план, согласован 19.12.2026):** оферта и документы: вычистить
+> `[УКАЗАТЬ]` в `Terms.tsx`/`Privacy.tsx`, ссылка «Условия оплаты/оферта» в диалоге оплаты, чекбокс
+> согласия при оплате (реквизиты — когда владелец даст). Затем: **№467** 54-ФЗ и сверка оплат
+> (статус чека, реестр «оплата ↔ тариф ↔ чек», расхождения, возвраты), **№468** алерты админу
+> (оплата пришла, истекает 7/3/1 день, сбой SMTP, cron/бэкап не отработал), **№469** индивидуальные
+> лимиты (override с TTL), **№470** `BILLING_ENFORCE=on` + grace, **№471** 2FA админа, **№472** 152-ФЗ
+> реестр запросов/анонимизация, **№473** фронтенд-тесты. НЕ делать: промокоды, графики/BI, таргетинг
+> объявлений, impersonation.
+>
+> **Правила работы:** интерфейс и коммиты — на русском; сообщение коммита писать в UTF-8 файл и
+> `git commit -F`; `git add` только по путям; `push origin main` делает владелец (можно по его просьбе
+> из чата); деплой — только из чата; лендинг (`frontend/src/pages/Landing.tsx`, `src/landing/**`)
+> принадлежит дизайн-студии — не трогать; `design/**` не коммитить; «ничего не ломать» — обязательные
+> проверки после правок: `npx tsc --noEmit` (be и fe) 0, Jest зелёный, eslint изменённых файлов 0,
+> `npx vite build`, деплой `-App all -Fast`, проверка прода, записи в `PROJECT_STATUS.md` (новый номер
+> задачи) + `docs/HANDOFF.md` (§) + обновление этого блока.
+>
+> **Прод:** `https://frame-app.ru` (фронт) → `https://api.frame-app.ru` (бэк) на Amvera.
+> **Локально:** backend `:3000`, frontend `:5000`, БД `127.0.0.1:5433` (в `backend/.env`).
 >
 > **Сделано за 17.12.2026:** №419 вход через Яндекс ID (`oauth_accounts`, `state` HMAC,
 > `/auth/oauth/yandex/start|callback`, `GET /auth/me`); №420 диагностика капчи (причина отказа
