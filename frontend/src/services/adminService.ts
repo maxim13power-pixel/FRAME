@@ -137,6 +137,52 @@ export const fetchAdminUsers = async (
   return data;
 };
 
+// ⭐ №463: «готовность к лимитам» — факт/лимит по всем аккаунтам (только агрегаты).
+export type LimitMetric =
+  | 'objects'
+  | 'rows'
+  | 'photos'
+  | 'storageMb'
+  | 'pdf'
+  | 'writers'
+  | 'viewers';
+
+export type LimitsFilter = 'all' | 'over' | 'near';
+
+export interface AdminLimitsItem {
+  userId: number;
+  email: string | null;
+  fullName: string;
+  plan: {
+    code: TariffCode;
+    name: string;
+    periodEnd: string | null;
+    grandfather: boolean;
+    status: string;
+  };
+  usage: Record<LimitMetric, number>;
+  limits: Record<LimitMetric, number | null>;
+  over: LimitMetric[];
+  near: LimitMetric[];
+  maxPercent: number;
+}
+
+export interface AdminLimitsResponse {
+  mode: 'off' | 'shadow' | 'on';
+  filter: LimitsFilter;
+  now: string;
+  counts: { total: number; over: number; near: number; ok: number };
+  items: AdminLimitsItem[];
+}
+
+export const fetchAdminLimits = async (
+  filter: LimitsFilter = 'all',
+): Promise<AdminLimitsResponse> => {
+  const suffix = filter === 'all' ? '' : `?filter=${filter}`;
+  const { data } = await api.get<AdminLimitsResponse>(`/admin/limits${suffix}`);
+  return data;
+};
+
 export const previewAdminTariff = async (
   userId: number,
   payload: TariffPlanPayload,

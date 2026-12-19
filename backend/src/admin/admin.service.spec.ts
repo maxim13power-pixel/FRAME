@@ -2,6 +2,7 @@
 // ⭐ №457: админка — сводка, список пользователей (без ПДн), ручная выдача тарифа.
 import { AdminService, resolveEffectivePlan } from './admin.service';
 import type { AuditService } from '../audit/audit.service';
+import type { BillingService } from '../billing/billing.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -38,9 +39,11 @@ const makeService = () => {
   prisma.auditLog.groupBy.mockResolvedValue([]);
   prisma.subscriptionGrant.findMany.mockResolvedValue([]);
   const audit = { log: jest.fn().mockResolvedValue({ id: 1 }) };
+  const billing = { mode: 'off', getUsage: jest.fn() };
   const service = new AdminService(
     prisma as unknown as PrismaService,
     audit as unknown as AuditService,
+    billing as unknown as BillingService,
   );
   return { service, prisma, audit };
 };

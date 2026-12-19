@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import type { AuditService } from '../audit/audit.service';
+import type { BillingService } from '../billing/billing.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { PreviewTariffDto, SetTariffDto } from './dto/set-tariff.dto';
 
@@ -34,9 +35,11 @@ const makeService = () => {
     Promise.resolve(cb(prisma)),
   );
   const audit = { log: jest.fn().mockResolvedValue({ id: 1 }) };
+  const billing = { mode: 'off', getUsage: jest.fn() };
   const service = new AdminService(
     prisma as unknown as PrismaService,
     audit as unknown as AuditService,
+    billing as unknown as BillingService,
   );
   return { service, prisma, audit };
 };

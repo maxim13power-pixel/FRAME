@@ -15,6 +15,7 @@ import {
   FormControl,
   FormControlLabel,
   FormLabel,
+  LinearProgress,
   MenuItem,
   Paper,
   Radio,
@@ -37,16 +38,21 @@ import { useFeedback } from '../contexts/FeedbackContext';
 import { getApiErrorMessage } from '../utils/errors';
 import AnnouncementsAdminPanel from '../components/AnnouncementsAdminPanel'; // ⭐ №460
 import {
+  fetchAdminLimits,
   fetchAdminStats,
   fetchAdminUsers,
   previewAdminTariff,
   setAdminTariff,
 } from '../services/adminService';
 import type {
+  AdminLimitsItem,
+  AdminLimitsResponse,
   AdminStats,
   AdminUser,
   AdminUsersPage,
   AttentionFilter,
+  LimitMetric,
+  LimitsFilter,
   SetTariffPayload,
   TariffBase,
   TariffCode,
@@ -78,6 +84,31 @@ const ATTENTION_CHIPS: { key: AttentionFilter; label: string }[] = [
   { key: 'inactive14', label: 'Нет активности 14 дн.' },
   { key: 'inactive30', label: 'Нет активности 30 дн.' },
 ];
+
+// ⭐ №463: подписи метрик лимитов для отчёта «готовность к лимитам».
+const LIMIT_LABELS: Record<LimitMetric, string> = {
+  objects: 'Объекты',
+  rows: 'Строки смет',
+  photos: 'Фото',
+  storageMb: 'Объём фото, МБ',
+  pdf: 'PDF/мес',
+  writers: 'Писатели',
+  viewers: 'Наблюдатели',
+};
+
+const LIMITS_FILTER_CHIPS: { key: LimitsFilter; label: string }[] = [
+  { key: 'all', label: 'Все' },
+  { key: 'over', label: 'Превышен' },
+  { key: 'near', label: '≥80%' },
+];
+
+// Цель диалога тарифа: достаточно id/email/имени/тарифа (подходит и пользователь, и строка лимитов).
+type TariffTarget = {
+  id: number;
+  email: string | null;
+  fullName: string;
+  plan: { code: TariffCode; reason?: TariffReason | null };
+};
 
 const newRequestKey = () => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -147,7 +178,13 @@ const Admin: React.FC = () => {
   const [attention, setAttention] = useState<AttentionFilter | null>(null);
   const [page, setPage] = useState(1);
 
-  const [tariffUser, setTariffUser] = useState<AdminUser | null>(null);
+  // ⭐ №463: отчёт «готовность к лимитам»
+  const [limits, setLimits] = useState<AdminLimitsResponse | null>(null);
+  const [limitsLoading, setLimitsLoading] = useState(true);
+  const [limitsError, setLimitsError] = useState('');
+  const [limitsFilter, setLimitsFilter] = useState<LimitsFilter>('all');
+
+  const [tariffUser, setTariffUser] = useState<TariffTarget | null>(null);
   const [tariffCode, setTariffCode] = useState<TariffCode>('FOREMAN');
   const [tariffReason, setTariffReason] = useState<TariffReason>('PILOT');
   const [tariffDuration, setTariffDuration] = useState('1');
@@ -198,6 +235,18 @@ const Admin: React.FC = () => {
     }
   }, [search, page, attention]);
 
+  const loadLimits = useCallback(async () => {
+    setLimitsLoading(true);
+    setLimitsError('');
+    try {
+      setLimits(await fetchAdminLimits(limitsFilter));
+    } catch (err: unknown) {
+      setLimitsError(getApiErrorMessage(err, 'Не удалось загрузить лимиты'));
+    } finally {
+      setLimitsLoading(false);
+    }
+  }, [limitsFilter]);
+
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
@@ -205,6 +254,10 @@ const Admin: React.FC = () => {
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    void loadLimits();
+  }, [loadLimits]);
 
   const handleSearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -281,7 +334,7 @@ const Admin: React.FC = () => {
     setRequestKey(newRequestKey());
   };
 
-  const openTariff = (user: AdminUser) => {
+  const openTariff = (user: TariffTarget) => {
     const defaultReason: TariffReason =
       user.plan.code !== 'FREE' && user.plan.reason === 'PAYMENT' ? 'PAYMENT' : 'PILOT';
     setTariffUser(user);
@@ -361,6 +414,7 @@ const Admin: React.FC = () => {
       setTariffUser(null);
       void loadStats();
       void loadUsers();
+      void loadLimits();
     } catch (err: unknown) {
       const response = (
         err as {
@@ -429,6 +483,23 @@ const Admin: React.FC = () => {
           ? `Срок уменьшится на ${tariffPreview.lostDays} дн. — введите email пользователя для подтверждения`
           : '');
   const confirmTargetLabel = tariffUser?.email ?? 'ID пользователя';
+
+  // ⭐ №463: «факт / лимит» одной строкой (для лимитов, которых нет — просто факт)
+  const limitValue = (item: AdminLimitsItem, metric: LimitMetric) => {
+    const max = item.limits[metric];
+    return max == null ? `${item.usage[metric]}` : `${item.usage[metric]} / ${max}`;
+  };
+  const photoValue = (item: AdminLimitsItem) =>
+    item.limits.photos != null
+      ? `${item.usage.photos} / ${item.limits.photos}`
+      : `${item.usage.storageMb} / ${item.limits.storageMb ?? '∞'} МБ`;
+  const openLimitsTariff = (item: AdminLimitsItem) =>
+    openTariff({
+      id: item.userId,
+      email: item.email,
+      fullName: item.fullName,
+      plan: item.plan,
+    });
 
   return (
     <Box sx={{ mt: -1.5, maxWidth: 1400, mx: 'auto', width: '100%' }}>
@@ -510,6 +581,236 @@ const Admin: React.FC = () => {
       </Stack>
 
       <AnnouncementsAdminPanel />
+
+      {/* ⭐ №463: лимиты — факт против лимита, «кого бы заблокировало» */}
+      <Paper sx={{ p: 2, borderRadius: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.5 }}>
+          <Typography variant="h6" fontWeight={700} sx={{ flexGrow: 1 }}>
+            Лимиты тарифов
+          </Typography>
+          {limits && (
+            <Chip
+              size="small"
+              variant="outlined"
+              color={
+                limits.mode === 'on' ? 'error' : limits.mode === 'shadow' ? 'warning' : 'default'
+              }
+              label={
+                limits.mode === 'on'
+                  ? 'режим: блокируем'
+                  : limits.mode === 'shadow'
+                    ? 'режим: shadow (только считаем)'
+                    : 'режим: выключен'
+              }
+            />
+          )}
+        </Box>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
+          Факт против лимита по действующему тарифу. Кто уже сверх бесплатного — тёплые лиды на
+          платный тариф.
+        </Typography>
+
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1.5 }}>
+          {LIMITS_FILTER_CHIPS.map((chip) => {
+            const count =
+              chip.key === 'all'
+                ? (limits?.counts.total ?? 0)
+                : chip.key === 'over'
+                  ? (limits?.counts.over ?? 0)
+                  : (limits?.counts.near ?? 0);
+            const active = limitsFilter === chip.key;
+            return (
+              <Chip
+                key={chip.key}
+                size="small"
+                clickable
+                label={`${chip.label} (${count})`}
+                color={active ? 'primary' : 'default'}
+                variant={active ? 'filled' : 'outlined'}
+                onClick={() => setLimitsFilter(chip.key)}
+              />
+            );
+          })}
+        </Box>
+
+        {limitsError && (
+          <Alert
+            severity="error"
+            sx={{ mb: 1.5 }}
+            action={
+              <Button color="inherit" size="small" onClick={() => void loadLimits()}>
+                Повторить
+              </Button>
+            }
+          >
+            {limitsError}
+          </Alert>
+        )}
+
+        {limitsLoading && !limits ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+            <CircularProgress />
+          </Box>
+        ) : limits && limits.items.length > 0 ? (
+          isMobile ? (
+            <Stack spacing={1.25}>
+              {limits.items.map((item) => (
+                <Paper key={item.userId} variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                    <Typography fontWeight={600} noWrap sx={{ flexGrow: 1, minWidth: 0 }}>
+                      {item.email ?? 'без email'}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label={item.plan.name}
+                      variant={item.plan.code === 'FREE' ? 'outlined' : 'filled'}
+                      color={item.plan.code === 'FREE' ? 'default' : 'primary'}
+                    />
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min(100, item.maxPercent)}
+                    color={
+                      item.over.length > 0
+                        ? 'error'
+                        : item.near.length > 0
+                          ? 'warning'
+                          : 'primary'
+                    }
+                    sx={{ height: 6, borderRadius: 3, my: 0.75 }}
+                  />
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Загрузка: {item.maxPercent}%
+                  </Typography>
+                  {item.over.map((metric) => (
+                    <Typography key={metric} variant="caption" color="error.main" display="block">
+                      {LIMIT_LABELS[metric]}: {limitValue(item, metric)} — превышен
+                    </Typography>
+                  ))}
+                  {item.near.map((metric) => (
+                    <Typography
+                      key={metric}
+                      variant="caption"
+                      color="warning.main"
+                      display="block"
+                    >
+                      {LIMIT_LABELS[metric]}: {limitValue(item, metric)}
+                    </Typography>
+                  ))}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    fullWidth
+                    sx={{ mt: 1 }}
+                    onClick={() => openLimitsTariff(item)}
+                  >
+                    {item.plan.code !== 'FREE' ? 'Продлить / изменить' : 'Выдать тариф'}
+                  </Button>
+                </Paper>
+              ))}
+            </Stack>
+          ) : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Email</TableCell>
+                    <TableCell>Тариф</TableCell>
+                    <TableCell align="right">Объекты</TableCell>
+                    <TableCell align="right">Строки смет</TableCell>
+                    <TableCell align="right">Фото / объём</TableCell>
+                    <TableCell align="right">PDF/мес</TableCell>
+                    <TableCell>Загрузка</TableCell>
+                    <TableCell align="right" />
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {limits.items.map((item) => {
+                    const cell = (metric: LimitMetric, over: boolean) => (
+                      <Typography
+                        variant="body2"
+                        component="span"
+                        color={over ? 'error.main' : 'text.primary'}
+                        fontWeight={over ? 700 : 400}
+                      >
+                        {metric === 'photos' ? photoValue(item) : limitValue(item, metric)}
+                      </Typography>
+                    );
+                    return (
+                      <TableRow
+                        key={item.userId}
+                        hover
+                        sx={
+                          item.over.length > 0
+                            ? { bgcolor: 'rgba(211, 47, 47, 0.05)' }
+                            : undefined
+                        }
+                      >
+                        <TableCell>{item.email ?? '—'}</TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={item.plan.name}
+                            variant={item.plan.code === 'FREE' ? 'outlined' : 'filled'}
+                            color={item.plan.code === 'FREE' ? 'default' : 'primary'}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          {cell('objects', item.over.includes('objects'))}
+                        </TableCell>
+                        <TableCell align="right">{cell('rows', item.over.includes('rows'))}</TableCell>
+                        <TableCell align="right">
+                          {cell(
+                            'photos',
+                            item.over.includes('photos') || item.over.includes('storageMb'),
+                          )}
+                        </TableCell>
+                        <TableCell align="right">{cell('pdf', item.over.includes('pdf'))}</TableCell>
+                        <TableCell sx={{ minWidth: 130 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <LinearProgress
+                              variant="determinate"
+                              value={Math.min(100, item.maxPercent)}
+                              color={
+                                item.over.length > 0
+                                  ? 'error'
+                                  : item.near.length > 0
+                                    ? 'warning'
+                                    : 'primary'
+                              }
+                              sx={{ height: 6, borderRadius: 3, flexGrow: 1, minWidth: 60 }}
+                            />
+                            <Typography variant="caption" color="text.secondary">
+                              {item.maxPercent}%
+                            </Typography>
+                          </Box>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => openLimitsTariff(item)}
+                          >
+                            {item.plan.code !== 'FREE' ? 'Продлить / изменить' : 'Выдать тариф'}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+            {limitsFilter === 'over'
+              ? 'Никто не превышает лимиты'
+              : limitsFilter === 'near'
+                ? 'Никто не подошёл к 80% лимита'
+                : 'Пока нет аккаунтов с объектами или платным тарифом'}
+          </Typography>
+        )}
+      </Paper>
 
       <Paper sx={{ p: 2, borderRadius: 2 }}>
         <Box

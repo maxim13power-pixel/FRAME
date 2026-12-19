@@ -17,6 +17,7 @@ import {
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
+import { BillingService, periodKey } from '../billing/billing.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   PreviewTariffDto,
@@ -48,6 +49,39 @@ const ATTENTION_VALUES = [
   'inactive30',
 ] as const;
 export type AttentionFilter = (typeof ATTENTION_VALUES)[number];
+
+/** ⭐ №463: метрики лимитов в том же порядке, что и в отчёте «готовность к лимитам». */
+export const LIMIT_METRICS = [
+  'objects',
+  'rows',
+  'photos',
+  'storageMb',
+  'pdf',
+  'writers',
+  'viewers',
+] as const;
+export type LimitMetric = (typeof LIMIT_METRICS)[number];
+export type LimitsFilter = 'all' | 'over' | 'near';
+
+export interface AdminLimitsItem {
+  userId: number;
+  email: string | null;
+  fullName: string;
+  plan: {
+    code: PlanCode;
+    name: string;
+    periodEnd: Date | null;
+    grandfather: boolean;
+    status: string;
+  };
+  usage: Record<LimitMetric, number>;
+  limits: Record<LimitMetric, number | null>;
+  over: LimitMetric[];
+  near: LimitMetric[];
+  maxPercent: number;
+}
+
+const LIMITS_CHUNK = 8;
 
 function parseAttention(raw?: string): AttentionFilter | null {
   const value = (raw ?? '').trim();
@@ -96,6 +130,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly billing: BillingService,
   ) {}
 
   /** GET /admin/stats — счётчики продукта и распределение действующих тарифов. */
@@ -417,6 +452,153 @@ export class AdminService {
       pageSize: ADMIN_USERS_PAGE_SIZE,
       totalPages: Math.max(1, Math.ceil(total / ADMIN_USERS_PAGE_SIZE)),
       attention: attentionMap,
+    };
+  }
+
+  /**
+   * ⭐ №463: «готовность к лимитам» — факт/лимит по аккаунтам, которые что-то используют или
+   * находятся на платном тарифе. Считается ТЕМИ ЖЕ функциями, что и продукт
+   * (`BillingService.getUsage`, `resolveEffectivePlan`), поэтому отчёт не разъезжается с реальным
+   * enforcement. Только агрегаты: ни паролей, ни токенов, ни телефонов.
+   */
+  async getLimitsOverview(
+    params: { filter?: string } = {},
+    now: Date = new Date(),
+  ) {
+    const filter: LimitsFilter =
+      params.filter === 'over' || params.filter === 'near'
+        ? params.filter
+        : 'all';
+
+    const [users, subs, plans, ownedRows] = await Promise.all([
+      this.prisma.user.findMany({
+        select: { id: true, email: true, fullName: true },
+      }),
+      this.prisma.subscription.findMany(),
+      this.prisma.plan.findMany(),
+      this.prisma.objectAccess.groupBy({
+        by: ['userId'],
+        where: {
+          role: 'CUSTOMER',
+          revokedAt: null,
+          object: { isArchived: false },
+        },
+      }),
+    ]);
+    const freePlan = plans.find((p) => p.code === 'FREE');
+    if (!freePlan) throw new NotFoundException('Тарифы не заполнены');
+    const planByCode = new Map(plans.map((p) => [p.code, p]));
+    const subByUser = new Map(subs.map((s) => [s.userId, s]));
+    const owners = new Set(ownedRows.map((row) => row.userId));
+    const currentPeriod = periodKey(now);
+
+    const candidates = users
+      .map((u) => {
+        const sub = subByUser.get(u.id) ?? null;
+        const planCode = resolveEffectivePlan(sub, now);
+        const pdfUsed =
+          sub && sub.pdfPeriod === currentPeriod ? sub.pdfUsed : 0;
+        return { u, sub, planCode, pdfUsed };
+      })
+      .filter(
+        ({ u, planCode, pdfUsed }) =>
+          owners.has(u.id) || planCode !== 'FREE' || pdfUsed > 0,
+      );
+
+    const items: AdminLimitsItem[] = [];
+    for (let i = 0; i < candidates.length; i += LIMITS_CHUNK) {
+      const chunk = candidates.slice(i, i + LIMITS_CHUNK);
+      const computed = await Promise.all(
+        chunk.map(async ({ u, sub, planCode }) => {
+          const plan = planByCode.get(planCode) ?? freePlan;
+          const raw = await this.billing.getUsage(u.id, sub);
+          const usage: Record<LimitMetric, number> = {
+            objects: raw.objects,
+            rows: raw.rows,
+            photos: raw.photos,
+            storageMb: raw.storageMb,
+            pdf: raw.pdfUsed,
+            writers: raw.writers,
+            viewers: raw.viewers,
+          };
+          const limits: Record<LimitMetric, number | null> = {
+            objects: plan.maxObjects,
+            rows: plan.maxRows,
+            photos: plan.maxPhotos,
+            storageMb: plan.maxStorageMb,
+            pdf: plan.maxPdfPerMonth,
+            writers: plan.maxWriters,
+            viewers: plan.maxViewers,
+          };
+          const over: LimitMetric[] = [];
+          const near: LimitMetric[] = [];
+          let maxPercent = 0;
+          for (const metric of LIMIT_METRICS) {
+            const limit = limits[metric];
+            if (limit == null) continue;
+            const used = usage[metric];
+            const percent =
+              limit > 0 ? Math.round((used / limit) * 100) : used > 0 ? 100 : 0;
+            if (percent > maxPercent) maxPercent = percent;
+            if (used > limit) over.push(metric);
+            else if (percent >= 80) near.push(metric);
+          }
+          const item: AdminLimitsItem = {
+            userId: u.id,
+            email: u.email,
+            fullName: u.fullName,
+            plan: {
+              code: planCode,
+              name: plan.name,
+              periodEnd: sub?.periodEnd ?? null,
+              grandfather: Boolean(sub?.grandfather),
+              status: sub?.status ?? 'ACTIVE',
+            },
+            usage,
+            limits,
+            over,
+            near,
+            maxPercent,
+          };
+          return item;
+        }),
+      );
+      items.push(...computed);
+    }
+
+    items.sort((a, b) => {
+      const aOver = a.over.length > 0 ? 0 : 1;
+      const bOver = b.over.length > 0 ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
+      if (b.maxPercent !== a.maxPercent) return b.maxPercent - a.maxPercent;
+      return (a.email ?? '').localeCompare(b.email ?? '');
+    });
+
+    const counts = {
+      total: items.length,
+      over: items.filter((item) => item.over.length > 0).length,
+      near: items.filter(
+        (item) => item.over.length === 0 && item.near.length > 0,
+      ).length,
+      ok: items.filter(
+        (item) => item.over.length === 0 && item.near.length === 0,
+      ).length,
+    };
+    const visible =
+      filter === 'over'
+        ? items.filter((item) => item.over.length > 0)
+        : filter === 'near'
+          ? items.filter(
+              (item) => item.over.length === 0 && item.near.length > 0,
+            )
+          : items;
+
+    return {
+      mode: this.billing.mode,
+      filter,
+      now,
+      counts,
+      items: visible,
     };
   }
 

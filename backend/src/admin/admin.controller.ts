@@ -48,6 +48,12 @@ export class AdminController {
     return this.admin.listUsers({ search, page, attention });
   }
 
+  /** GET /admin/limits?filter=over|near — «готовность к лимитам»: факт/лимит по всем аккаунтам. */
+  @Get('limits')
+  limits(@Query('filter') filter?: string) {
+    return this.admin.getLimitsOverview({ filter });
+  }
+
   /** POST /admin/users/:id/tariff/preview — предпросмотр «было → станет» */
   @Post('users/:id/tariff/preview')
   previewTariff(
