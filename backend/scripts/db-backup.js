@@ -38,7 +38,11 @@ const {
   log,
   fail,
 } = require('./db-cli');
-const { resolveRemoteConfig, uploadBackupSet } = require('./backup-remote'); // ⭐ №458
+const {
+  loadEnvFile,
+  resolveRemoteConfig,
+  uploadBackupSet,
+} = require('./backup-remote'); // ⭐ №458
 
 const repoRoot = path.join(__dirname, '..', '..');
 
@@ -56,18 +60,7 @@ const withFiles = !process.argv.includes('--no-files');
 
 // ⭐ №416: фото могут жить в S3 (STORAGE_BACKEND=s3) — тогда диск пуст и старый архив
 // бесполезен. Режим: явный --s3 или автоопределение по STORAGE_BACKEND.
-const loadS3Env = () => {
-  if (process.env.S3_ACCESS_KEY && process.env.S3_SECRET_KEY) return;
-  const envPath = path.join(__dirname, '..', '.env');
-  if (!fs.existsSync(envPath)) return;
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = line.match(
-      /^\s*(S3_[A-Z0-9_]+|BACKUP_[A-Z0-9_]+|STORAGE_BACKEND)\s*=\s*"?([^"\r\n]*)"?\s*$/,
-    );
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
-  }
-};
-loadS3Env();
+loadEnvFile();
 const useS3 =
   process.argv.includes('--s3') ||
   (process.env.STORAGE_BACKEND || '').trim().toLowerCase() === 's3';

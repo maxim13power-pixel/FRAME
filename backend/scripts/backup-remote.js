@@ -5,9 +5,21 @@
 // удаляются по keep (по умолчанию 14). Бакет тот же, что для фото (приватный),
 // но префикс backups/ не пересекается с accounts/ (sweep и фото-бэкап его не трогают).
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 
 const REQUIRED = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'];
+
+/** Подхватить S3_/BACKUP_/STORAGE_BACKEND из backend/.env (переменные окружения приоритетнее). */
+function loadEnvFile(envPath = path.join(__dirname, '..', '.env')) {
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(
+      /^\s*(S3_[A-Z0-9_]+|BACKUP_[A-Z0-9_]+|STORAGE_BACKEND)\s*=\s*"?([^"\r\n]*)"?\s*$/,
+    );
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+}
 
 function resolveRemoteConfig(env = process.env) {
   const missing = REQUIRED.filter((name) => !(env[name] || '').trim());
@@ -181,5 +193,11 @@ async function uploadBackupSet({ config, stamp, files, manifest, keep, client, l
   };
 }
 
-module.exports = { resolveRemoteConfig, createS3Client, pickRunsToDelete, uploadBackupSet };
+module.exports = {
+  loadEnvFile,
+  resolveRemoteConfig,
+  createS3Client,
+  pickRunsToDelete,
+  uploadBackupSet,
+};
 

@@ -38,6 +38,7 @@
     "mail:check": "node scripts/mail-check.js",
     "photos:to-s3": "node scripts/migrate-photos-to-s3.js",
     "photos:sweep": "node scripts/s3-sweep.js",
+    "s3:versioning": "node scripts/s3-versioning.js",
     "db:demo": "ts-node prisma/demo-object.ts",
     "postinstall": "npx prisma generate"
   },
