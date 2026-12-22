@@ -1,7 +1,7 @@
 // backend/src/invite/invite.last-admin.spec.ts
 // ⭐ №354: нельзя оставить объект без администратора через ссылку-приглашение.
 // (Владелец сам понизил себе роль, открыв свою же ссылку «Наблюдатель».)
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InviteService } from './invite.service';
 
 // nanoid v6 — ESM-модуль: jest его не трансформирует, подменяем фабрикой.
@@ -41,6 +41,7 @@ const makeTx = (overrides: Record<string, unknown> = {}) => {
     },
     objectAccess: {
       findMany: jest.fn().mockResolvedValue([{ ...objectGrant }]),
+      findFirst: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
       update: jest.fn(),
       create: jest.fn(),
@@ -53,14 +54,30 @@ const makeTx = (overrides: Record<string, unknown> = {}) => {
   return tx;
 };
 
-const makeService = (tx: ReturnType<typeof makeTx>) => {
+const makeService = (tx: ReturnType<typeof makeTx>, limits?: unknown) => {
   const prisma = {
     $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
   };
-  return new InviteService(prisma as never);
+  return new InviteService(prisma as never, limits as never);
 };
 
 describe('InviteService — последний администратор и ссылки (№354)', () => {
+  it('ссылка на объект проверяет лимит участников владельца (№470)', async () => {
+    const tx = makeTx();
+    tx.objectAccess.findMany.mockResolvedValue([]);
+    tx.objectAccess.findFirst = jest.fn().mockResolvedValue({ userId: 7 });
+    const limits = {
+      assert: jest.fn().mockRejectedValue(new ForbiddenException('Лимит наблюдателей')),
+    };
+    const service = makeService(tx, limits);
+
+    await expect(service.acceptInvite('tok', 99)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(limits.assert).toHaveBeenCalledWith(7, 'viewers');
+    expect(tx.objectAccess.create).not.toHaveBeenCalled();
+  });
+
   it('последний CUSTOMER не понижается по объектной ссылке', async () => {
     const tx = makeTx();
     const service = makeService(tx);

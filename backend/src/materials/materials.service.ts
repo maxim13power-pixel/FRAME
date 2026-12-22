@@ -1202,29 +1202,48 @@ export class MaterialsService {
     }
     const source = await this.prisma.material.findUnique({ where: { id } });
     if (!source) throw new NotFoundException('Материал не найден');
+    const copyData = {
+      name: await this.buildCopyName(source.projectId, source.name),
+      article: source.article,
+      unit: source.unit,
+      specQuantity: source.specQuantity,
+      note: source.note,
+      projectId: source.projectId,
+      // снапшоты цен берём из источника: справочник мог измениться с момента создания
+      priceItemId: source.priceItemId,
+      unitPrice: source.unitPrice,
+      totalUsed: 0,
+      totalCost: 0,
+      materialItemId: source.materialItemId,
+      materialUnitPrice: source.materialUnitPrice,
+      materialTotalCost: 0,
+      // ⭐ №318: норма расхода переезжает вместе со строкой
+      consumption: source.consumption,
+      isSpecLocked: source.isSpecLocked,
+    };
 
-    const copy = await this.prisma.material.create({
-      data: {
-        name: await this.buildCopyName(source.projectId, source.name),
-        article: source.article,
-        unit: source.unit,
-        specQuantity: source.specQuantity,
-        note: source.note,
-        projectId: source.projectId,
-        // снапшоты цен берём из источника: справочник мог измениться с момента создания
-        priceItemId: source.priceItemId,
-        unitPrice: source.unitPrice,
-        totalUsed: 0,
-        totalCost: 0,
-        materialItemId: source.materialItemId,
-        materialUnitPrice: source.materialUnitPrice,
-        materialTotalCost: 0,
-        // ⭐ №318: норма расхода переезжает вместе со строкой
-        consumption: source.consumption,
-        isSpecLocked: source.isSpecLocked,
-      },
-      include: MATERIAL_INCLUDE,
-    });
+    let copy;
+    if (this.billing && this.limits) {
+      // ⭐ №470: одиночное «Дублировать» тоже обязано упираться в лимит строк.
+      const scope = await this.billing.resolveProjectAccount(
+        userId,
+        source.projectId,
+      );
+      const accountId = scope?.accountId ?? userId;
+      copy = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${accountId}`}))`;
+        await this.limits!.assert(accountId, 'rows');
+        return tx.material.create({
+          data: copyData,
+          include: MATERIAL_INCLUDE,
+        });
+      });
+    } else {
+      copy = await this.prisma.material.create({
+        data: copyData,
+        include: MATERIAL_INCLUDE,
+      });
+    }
     await this.audit.log(userId, 'material', copy.id, 'create', undefined, {
       name: copy.name,
       copiedFrom: source.id,

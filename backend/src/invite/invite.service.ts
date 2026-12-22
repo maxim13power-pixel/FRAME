@@ -4,9 +4,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AccessRole, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { LimitsService } from '../billing/limits.service'; // ⭐ №470: лимит участников по ссылке
 import { CreateInviteDto } from './dto/create-invite.dto';
 import { nanoid } from 'nanoid';
 
@@ -22,7 +24,45 @@ const ROLE_WEIGHT: Record<AccessRole, number> = {
 
 @Injectable()
 export class InviteService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    // ⭐ №470: принятие ссылки раньше вообще не проверяло лимит участников —
+    // это позволяло обойти тот же лимит, что и при прямом добавлении.
+    @Optional() private readonly limits?: LimitsService,
+  ) {}
+
+  /**
+   * Проверить место участника по тарифу владельца объекта перед выдачей/сменой
+   * роли по ссылке. Если у человека уже есть доступ того же типа (писатель или
+   * наблюдатель) в этом объекте, новое место не нужно.
+   */
+  private async assertInviteSeat(
+    tx: Prisma.TransactionClient,
+    invite: { objectId: number; role: AccessRole },
+    live: { role: AccessRole }[],
+  ): Promise<void> {
+    if (!this.limits) return;
+    const sameKind = live.some((grant) =>
+      invite.role === AccessRole.VIEWER
+        ? grant.role === AccessRole.VIEWER
+        : grant.role !== AccessRole.VIEWER,
+    );
+    if (sameKind) return;
+    const owner = await tx.objectAccess.findFirst({
+      where: {
+        objectId: invite.objectId,
+        role: AccessRole.CUSTOMER,
+        revokedAt: null,
+      },
+      select: { userId: true },
+      orderBy: { id: 'asc' },
+    });
+    if (!owner) return;
+    await this.limits.assert(
+      owner.userId,
+      invite.role === AccessRole.VIEWER ? 'viewers' : 'writers',
+    );
+  }
 
   // ⭐ Проверка доступа юзера к объекту
   // Детерминированный резолв: объектный контекст → только общая запись (projectId: null).
@@ -328,6 +368,7 @@ export class InviteService {
                 );
               }
             }
+            await this.assertInviteSeat(tx, invite, live);
             await tx.objectAccess.update({
               where: { id: objectGrant.id },
               data: {
@@ -387,6 +428,7 @@ export class InviteService {
             message: 'У вас уже есть доступ к этому проекту',
           };
         }
+        await this.assertInviteSeat(tx, invite, live);
         await this.createOrRestoreGrant(tx, invite, userId, grants);
         await this.bumpUses(tx, token);
         return {
@@ -425,6 +467,7 @@ export class InviteService {
         });
       }
 
+      await this.assertInviteSeat(tx, invite, live);
       if (projectGrants.length > 0) {
         await tx.objectAccess.deleteMany({
           where: { id: { in: projectGrants.map((g) => g.id) } },

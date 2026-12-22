@@ -19,6 +19,7 @@ import { WarehouseService } from './warehouse.service';
 import { CreateWarehouseItemDto } from './dto/create-warehouse-item.dto';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateWarehouseItemDto } from './dto/update-warehouse-item.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('warehouse')
 @UseGuards(JwtAuthGuard)
@@ -47,6 +48,7 @@ export class WarehouseController {
   }
 
   @Post('items')
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: CreateWarehouseItemDto,

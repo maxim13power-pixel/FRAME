@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AccessService } from './access.service';
 import { AddAccessDto } from './dto/add-access.dto';
 import { UpdateAccessDto } from './dto/update-access.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 // ⭐ Вложенный роут: все эндпоинты живут внутри конкретного объекта
 @Controller('objects/:objectId/access')
@@ -49,6 +50,7 @@ export class AccessController {
 
   // POST /objects/:objectId/access — пригласить
   @Post()
+  @RateLimitCreates()
   addAccess(
     @Param('objectId', ParseIntPipe) objectId: number,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))

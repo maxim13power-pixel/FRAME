@@ -19,6 +19,7 @@ import { ObjectTemplatesService } from './object-templates.service';
 import { CreateObjectTemplateDto } from './dto/create-object-template.dto';
 import { UpdateObjectTemplateDto } from './dto/update-object-template.dto';
 import { CreateObjectFromTemplateDto } from './dto/create-object-from-template.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('object-templates')
 @UseGuards(JwtAuthGuard)
@@ -27,6 +28,7 @@ export class ObjectTemplatesController {
 
   // POST /object-templates — сохранить объект как шаблон
   @Post()
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: CreateObjectTemplateDto,
@@ -69,6 +71,7 @@ export class ObjectTemplatesController {
 
   // POST /object-templates/:id/create-object — создать объект из шаблона
   @Post(':id/create-object')
+  @RateLimitCreates()
   createObject(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))

@@ -1,11 +1,11 @@
 // frontend/src/components/PhotoCaptureDialog.tsx
 // ⭐ №228: модалка «Сделать фото / из галереи» с комментарием к каждому фото.
-// Фото сжимаются на клиенте (photoCompress) — на сервер уходят ~300–400 КБ.
+// Фото сжимаются на клиенте (photoCompress): «Сильно», «Слабо» или «Как есть».
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, LinearProgress, Stack, TextField, Typography,
-  useMediaQuery, useTheme,
+  DialogTitle, IconButton, LinearProgress, Stack, TextField, ToggleButton,
+  ToggleButtonGroup, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddAPhotoIcon from '@mui/icons-material/AddAPhoto';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
@@ -15,8 +15,13 @@ import CloseIcon from '@mui/icons-material/Close';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import FlashOffIcon from '@mui/icons-material/FlashOff';
 import SwitchCameraIcon from '@mui/icons-material/SwitchCamera';
-import { preparePhoto, rotatePreparedPhoto, formatFileSize } from '../utils/photoCompress';
-import type { PreparedPhoto } from '../utils/photoCompress';
+import {
+  applyPhotoPreset,
+  preparePhoto,
+  rotatePreparedPhoto,
+  formatFileSize,
+} from '../utils/photoCompress';
+import type { PreparedPhoto, PhotoPreset } from '../utils/photoCompress';
 import { uploadMaterialPhoto } from '../services/photoService';
 import { getApiErrorMessage } from '../utils/errors';
 
@@ -79,7 +84,7 @@ interface QueueItem {
   key: string;
   prepared: PreparedPhoto;
   comment: string;
-  status: 'ready' | 'rotating' | 'uploading' | 'error';
+  status: 'ready' | 'rotating' | 'recompressing' | 'uploading' | 'error';
   progress: number;
   error?: string;
 }
@@ -464,6 +469,34 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     }
   };
 
+  // ⭐ №470: «Сильно / Слабо / Как есть» прямо в очереди. Пересборка идёт из
+  // исходного файла, поэтому переключение режимов не копит потери JPEG.
+  const changePreset = async (key: string, preset: PhotoPreset) => {
+    if (rotatingRef.current.has(key)) return;
+    const target = items.find((i) => i.key === key);
+    if (!target || target.status !== 'ready' || target.prepared.preset === preset) {
+      return;
+    }
+    rotatingRef.current.add(key);
+    updateItem(key, { status: 'recompressing' });
+    try {
+      const next = await applyPhotoPreset(target.prepared, preset);
+      URL.revokeObjectURL(target.prepared.previewUrl);
+      urlsRef.current = urlsRef.current.filter(
+        (url) => url !== target.prepared.previewUrl,
+      );
+      urlsRef.current.push(next.previewUrl);
+      updateItem(key, { prepared: next, status: 'ready' });
+    } catch (err) {
+      updateItem(key, { status: 'ready' });
+      setError(
+        err instanceof Error ? err.message : 'Не удалось изменить сжатие фото',
+      );
+    } finally {
+      rotatingRef.current.delete(key);
+    }
+  };
+
   const uploadAll = async () => {
     const ready = items.filter((i) => i.status === 'ready');
     if (ready.length === 0) return;
@@ -499,7 +532,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   };
 
   const readyCount = items.filter((i) => i.status === 'ready').length;
-  const rotating = items.some((i) => i.status === 'rotating');
+  const rotating = items.some(
+    (i) => i.status === 'rotating' || i.status === 'recompressing',
+  );
 
   return (
     <>
@@ -576,8 +611,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
           }}
         />
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-          Фото сжимаются на устройстве (до 1600 px, JPEG) — на сервер уходит сжатая копия.
-          До {MAX_PHOTOS_PER_UPLOAD} фото за раз. Повернуть кадр можно кнопкой рядом с корзиной.
+          Для фото можно выбрать «Сильно» (1280 px), «Слабо» (1920 px) или «Как есть»
+          (оригинал до 5 МБ). Исходник — до 20 МБ, на сервер уходит не больше 5 МБ.
+          До {MAX_PHOTOS_PER_UPLOAD} фото за раз. Поворот — для сжатых вариантов.
         </Typography>
         {preparing && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
@@ -612,6 +648,50 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                   // ⭐ №229: слитный текст без пробелов переносится, а не уезжает вправо
                   sx={{ '& textarea': { overflowWrap: 'anywhere', wordBreak: 'break-word' } }}
                 />
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  fullWidth
+                  value={item.prepared.preset}
+                  onChange={(_event, value: PhotoPreset | null) => {
+                    if (value) void changePreset(item.key, value);
+                  }}
+                  disabled={item.status !== 'ready'}
+                  aria-label="Сжатие фото"
+                  sx={{ mt: 0.75 }}
+                >
+                  <ToggleButton
+                    value="strong"
+                    title="Сильное сжатие: 1280 px, JPEG q=0.70"
+                    sx={{ textTransform: 'none', py: 0.25 }}
+                  >
+                    Сильно
+                  </ToggleButton>
+                  <ToggleButton
+                    value="light"
+                    title="Лёгкое сжатие: 1920 px, JPEG q=0.85"
+                    sx={{ textTransform: 'none', py: 0.25 }}
+                  >
+                    Слабо
+                  </ToggleButton>
+                  <ToggleButton
+                    value="original"
+                    disabled={
+                      !item.prepared.originalAvailable ||
+                      item.prepared.rotation !== 0
+                    }
+                    title={
+                      !item.prepared.originalAvailable
+                        ? 'Оригинал больше 5 МБ или формат не поддерживается'
+                        : item.prepared.rotation !== 0
+                          ? 'Исходный кадр нельзя повернуть без пережатия — выберите сжатие'
+                          : 'Оставить оригинальный файл без сжатия (до 5 МБ)'
+                    }
+                    sx={{ textTransform: 'none', py: 0.25 }}
+                  >
+                    Как есть
+                  </ToggleButton>
+                </ToggleButtonGroup>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 0.5, gap: 1 }}>
                   {/* ⭐ №229: счётчик виден всегда — понятно, что лимит 500, а не «обрезало молча» */}
                   <Typography
@@ -619,7 +699,10 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                     color={item.comment.length >= 500 ? 'warning.main' : 'text.secondary'}
                     fontWeight={item.comment.length >= 500 ? 600 : 400}
                   >
-                    {formatFileSize(item.prepared.file.size)} • {item.prepared.width}×{item.prepared.height}
+                    {item.prepared.preset === 'original'
+                      ? `${formatFileSize(item.prepared.file.size)} (как есть)`
+                      : `${formatFileSize(item.prepared.source.size)} → ${formatFileSize(item.prepared.file.size)}`}
+                    {` • ${item.prepared.width}×${item.prepared.height}`}
                     {` • ${item.comment.length}/500`}
                     {item.comment.length >= 500 ? ' — лимит' : ''}
                   </Typography>
@@ -627,11 +710,19 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                     <IconButton
                       size="small"
                       onClick={() => void rotateItem(item.key)}
-                      disabled={item.status !== 'ready'}
+                      disabled={
+                        item.status !== 'ready' ||
+                        item.prepared.preset === 'original'
+                      }
                       aria-label="Повернуть фото на 90°"
-                      title="Повернуть на 90°"
+                      title={
+                        item.prepared.preset === 'original'
+                          ? 'Для «Как есть» поворот недоступен — выберите сжатие'
+                          : 'Повернуть на 90°'
+                      }
                     >
-                      {item.status === 'rotating' ? (
+                      {item.status === 'rotating' ||
+                      item.status === 'recompressing' ? (
                         <CircularProgress size={16} />
                       ) : (
                         <RotateRightIcon fontSize="small" />
@@ -641,7 +732,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                       size="small"
                       onClick={() => removeItem(item.key)}
                       disabled={
-                        item.status === 'uploading' || item.status === 'rotating'
+                        item.status === 'uploading' ||
+                        item.status === 'rotating' ||
+                        item.status === 'recompressing'
                       }
                       aria-label="Убрать фото"
                     >

@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { InviteService } from './invite.service';
 import { CreateInviteDto } from './dto/create-invite.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller()
 export class InviteController {
@@ -25,6 +26,7 @@ export class InviteController {
   // POST /objects/:objectId/invite-link — создать ссылку
   @Post('objects/:objectId/invite-link')
   @UseGuards(JwtAuthGuard)
+  @RateLimitCreates()
   createInvite(
     @Param('objectId', ParseIntPipe) objectId: number,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))

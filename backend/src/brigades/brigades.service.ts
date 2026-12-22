@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { MAX_BRIGADES_PER_ACCOUNT } from '../common/technical-limits'; // ⭐ №470
 // ⭐ №172: доступ к бригадам считается по тем же правилам, что и к проектам
 // (№163): общая запись объекта ИЛИ запись на конкретный проект.
 import {
@@ -358,6 +359,14 @@ export class BrigadesService {
   async create(userId: number, dto: CreateBrigadeDto) {
     if (dto.objectId != null) {
       await this.checkObjectManager(dto.objectId, userId, 'создавать бригады на объекте');
+    }
+    const createdCount = await this.prisma.brigade.count({
+      where: { createdBy: userId },
+    });
+    if (createdCount >= MAX_BRIGADES_PER_ACCOUNT) {
+      throw new BadRequestException(
+        `На аккаунте уже ${MAX_BRIGADES_PER_ACCOUNT} бригад — это технический предел. Удалите лишние.`,
+      );
     }
     return this.prisma.brigade.create({
       data: {

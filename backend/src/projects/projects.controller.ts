@@ -19,6 +19,7 @@ import { CopyEstimateDto } from './dto/copy-estimate.dto'; // ⭐ №286
 import { CopyProjectDto } from './dto/copy-project.dto'; // ⭐ №307
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ObjectAccessGuard } from '../auth/object-access.guard';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('projects')
 @UseGuards(JwtAuthGuard, ObjectAccessGuard)
@@ -33,6 +34,7 @@ export class ProjectsController {
   ) {}
 
   @Post()
+  @RateLimitCreates()
   create(@Body() createProjectDto: CreateProjectDto, @Req() req) {
     return this.projectsService.create(createProjectDto, req.user.userId);
   }
@@ -58,6 +60,7 @@ export class ProjectsController {
 
   /** ⭐ №307: копия проекта — как «Копировать объект», только внутри одного объекта. */
   @Post(':id/copy')
+  @RateLimitCreates()
   copy(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CopyProjectDto,

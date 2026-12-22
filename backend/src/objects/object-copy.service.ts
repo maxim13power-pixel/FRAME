@@ -11,10 +11,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AccessRole, PriceCatalog, PriceItem, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { LimitsService } from '../billing/limits.service'; // ⭐ №470: лимиты при копии
+import { MAX_PROJECTS_PER_OBJECT } from '../common/technical-limits'; // ⭐ №470
 import { ObjectsService } from './objects.service';
 import {
   loadAccessGrants,
@@ -78,6 +81,9 @@ export class ObjectCopyService {
     private readonly prisma: PrismaService,
     private readonly objects: ObjectsService,
     private readonly audit: AuditService,
+    // ⭐ №470: копия объекта — это новый объект и строки, значит те же лимиты,
+    // что и при обычном создании; без проверок лимит обходился «Копировать объект».
+    @Optional() private readonly limits?: LimitsService,
   ) {}
 
   private async assertCanCopy(objectId: number, userId: number) {
@@ -464,9 +470,28 @@ export class ObjectCopyService {
     const address = (dto.address ?? ctx.source.address).trim();
     if (!name) throw new BadRequestException('Название объекта обязательно');
     if (!address) throw new BadRequestException('Адрес обязателен');
+    const rowsToCopy = ctx.projects.reduce(
+      (sum, project) => sum + project.materials.length,
+      0,
+    );
+    if (ctx.projects.length > MAX_PROJECTS_PER_OBJECT) {
+      throw new BadRequestException(
+        `В копии объекта не больше ${MAX_PROJECTS_PER_OBJECT} проектов — это технический предел.`,
+      );
+    }
 
     const result = await this.prisma.$transaction(
       async (tx) => {
+        if (this.limits) {
+          // Те же ключи, что у обычного создания объектов/строк: копия не должна
+          // проскакивать между двумя параллельными проверками.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:objects:${userId}`}))`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${userId}`}))`;
+          await this.limits.assert(userId, 'objects');
+          if (rowsToCopy > 0) {
+            await this.limits.assert(userId, 'rows', rowsToCopy);
+          }
+        }
         let targetCatalogId = ctx.target?.id ?? null;
         let plan = ctx.plan;
         let catalogName = ctx.target?.name ?? null;

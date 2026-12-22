@@ -23,6 +23,8 @@ interface ConfirmDialogProps {
   onCancel: () => void;
   confirmText?: string;
   cancelText?: string;
+  /** ⭐ №470: пока идёт запрос, кнопки не дают отправить его повторно. */
+  loading?: boolean;
 }
 
 const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -34,11 +36,12 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onCancel,
   confirmText = 'Да, заменить',
   cancelText = 'Отмена',
+  loading = false,
 }) => {
   return (
     <Dialog
       open={open}
-      onClose={onCancel}
+      onClose={loading ? undefined : onCancel}
       maxWidth="sm"
       fullWidth
       PaperProps={{
@@ -94,6 +97,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <Button 
           onClick={onCancel} 
           variant="outlined"
+          disabled={loading}
           sx={{ borderRadius: 2 }}
         >
           {cancelText}
@@ -101,6 +105,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <Button 
           onClick={onConfirm} 
           variant="contained"
+          disabled={loading}
           sx={{ 
             borderRadius: 2,
             bgcolor: '#4caf50',

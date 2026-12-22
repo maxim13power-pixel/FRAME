@@ -21,6 +21,7 @@ import type { RentalStatusFilter } from './rentals.service';
 import { CreateRentalDto } from './dto/create-rental.dto';
 import { ExtendRentalDto } from './dto/extend-rental.dto';
 import { UpdateRentalDto } from './dto/update-rental.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 interface AuthedRequest {
   user: { userId: number };
@@ -41,6 +42,7 @@ export class RentalsController {
 
   // ⭐ Создать аренду
   @Post()
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: CreateRentalDto,

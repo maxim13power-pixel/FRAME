@@ -1,4 +1,4 @@
-﻿// backend/src/billing/limits.service.spec.ts
+// backend/src/billing/limits.service.spec.ts
 // ⭐ №407: лимиты в режимах off / shadow / on.
 import { ForbiddenException } from '@nestjs/common';
 import { LimitsService } from './limits.service';
@@ -8,7 +8,7 @@ const snapshot = (over: Record<string, any> = {}) => ({
     code: 'FREE',
     name: 'Старт',
     priceMonthly: 0,
-    maxObjects: 1,
+    maxObjects: 2,
     maxRows: 150,
     maxPhotos: 5,
     maxStorageMb: null,
@@ -18,7 +18,7 @@ const snapshot = (over: Record<string, any> = {}) => ({
     maxViewers: 1,
     historyMonths: 3,
   },
-  usage: { objects: 1, rows: 150, photos: 5, storageMb: 0, writers: 0, viewers: 1, pdfUsed: 0 },
+  usage: { objects: 2, rows: 150, photos: 5, storageMb: 0, writers: 0, viewers: 1, pdfUsed: 0 },
   ...over,
 });
 
@@ -32,7 +32,7 @@ const make = (mode: 'off' | 'shadow' | 'on', snap = snapshot()) => {
         code,
         name: code === 'TEAM' ? 'Бригада' : 'Прораб',
         priceMonthly: code === 'TEAM' ? 1490 : 499,
-        maxObjects: code === 'TEAM' ? 20 : 5,
+        maxObjects: code === 'TEAM' ? 20 : 10,
         maxRows: code === 'TEAM' ? 30000 : 5000,
         maxPhotos: null,
         maxStorageMb: code === 'TEAM' ? 15360 : 3072,
@@ -77,12 +77,12 @@ describe('LimitsService (№407)', () => {
       await service.assert(7, 'objects');
     } catch (e: any) {
       expect(e.getResponse()).toMatchObject({ code: 'LIMIT_OBJECTS', statusCode: 403 });
-      expect(e.getResponse().message).toContain('Прораб — 5 объектов');
+      expect(e.getResponse().message).toContain('Прораб — 10 объектов');
     }
   });
 
   it('on: запас по лимиту учитывается (add)', async () => {
-    const { service } = make('on', snapshot({ usage: { objects: 1, rows: 148, photos: 0, storageMb: 0, writers: 0, viewers: 0, pdfUsed: 0 } }));
+    const { service } = make('on', snapshot({ usage: { objects: 2, rows: 148, photos: 0, storageMb: 0, writers: 0, viewers: 0, pdfUsed: 0 } }));
     await expect(service.assert(7, 'rows', 2)).resolves.toBeUndefined(); // 148 + 2 = 150 — ровно лимит
     await expect(service.assert(7, 'rows', 3)).rejects.toBeInstanceOf(ForbiddenException); // 151 > 150
   });

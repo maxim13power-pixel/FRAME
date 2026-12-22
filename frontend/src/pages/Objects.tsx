@@ -164,6 +164,9 @@ const goBack = useBackNavigation('/');
   const [newAddress, setNewAddress] = useState('');
   const [newStartDate, setNewStartDate] = useState('');
   const [newEndDate, setNewEndDate] = useState('');
+  // ⭐ №470: защита от двойного клика по «Сохранить» в новом объекте.
+  const [creatingObject, setCreatingObject] = useState(false);
+  const createObjectBusyRef = useRef(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingObject, setEditingObject] = useState<ObjectData | null>(null);
   const [deletingObject, setDeletingObject] = useState<ObjectData | null>(null);
@@ -350,7 +353,9 @@ const filteredAndSortedObjects = useMemo(() => {
   };
   // ⭐ №181: создатель объекта всегда администратор объекта — роль не выбирается
   const doCreateObject = async () => {
-    if (!token) return;
+    if (!token || createObjectBusyRef.current) return;
+    createObjectBusyRef.current = true;
+    setCreatingObject(true);
     try {
       const created = await createObject({
         name: newName,
@@ -362,6 +367,9 @@ const filteredAndSortedObjects = useMemo(() => {
       handleCloseAddModal();
     } catch (err: unknown) {
       notifyError('Ошибка при создании объекта: ' + getApiErrorText(err, 'неизвестная ошибка'));
+    } finally {
+      createObjectBusyRef.current = false;
+      setCreatingObject(false);
     }
   };
 
@@ -1682,11 +1690,11 @@ trailing: headerTrailing,
          />
 
          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 2 }}>
-           <Button variant="outlined" onClick={handleCloseAddModal}>
+           <Button variant="outlined" onClick={handleCloseAddModal} disabled={creatingObject}>
              Отмена
            </Button>
-           <Button variant="contained" onClick={handleCreateObject}>
-             Сохранить
+           <Button variant="contained" onClick={handleCreateObject} disabled={creatingObject}>
+             {creatingObject ? <CircularProgress size={18} color="inherit" /> : 'Сохранить'}
            </Button>
          </Box>
           </Stack>

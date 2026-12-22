@@ -38,7 +38,7 @@ const PLANS = [
     code: 'FREE',
     name: 'Старт',
     priceMonthly: 0,
-    maxObjects: 1,
+    maxObjects: 2,
     maxRows: 150,
     maxPhotos: 5, // 5 активных фото (удалил — слот свободен)
     maxStorageMb: null,
@@ -54,7 +54,7 @@ const PLANS = [
     code: 'FOREMAN',
     name: 'Прораб',
     priceMonthly: 499,
-    maxObjects: 5,
+    maxObjects: 10,
     maxRows: 5000,
     maxPhotos: null, // ограничение по объёму
     maxStorageMb: 3072, // 3 ГБ ≈ 10 000 снимков по 300 КБ

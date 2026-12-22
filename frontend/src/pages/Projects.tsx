@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useBackNavigation } from '../hooks/useBackNavigation';
 import {
@@ -213,6 +213,9 @@ const [currentObject, setCurrentObject] = useState<ObjectData | null>(null);
   const [newName, setNewName] = useState('');
   const [newStartDate, setNewStartDate] = useState('');
   const [newEndDate, setNewEndDate] = useState('');
+  // ⭐ №470: защита от двойного клика по «Сохранить» в новом проекте.
+  const [creatingProject, setCreatingProject] = useState(false);
+  const creatingProjectRef = useRef(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectData | null>(null);
   // ⭐ №299: отдельные состояния/модалка подтверждения удаления убраны —
@@ -610,6 +613,7 @@ const handleCancelAccessRequest = async () => {
     typeof value === 'number' ? value : null;
 
 const handleCreateProject = async () => {
+  if (creatingProjectRef.current) return;
   // ⭐ №455: без права «создавать проекты» сразу открываем заявку (раньше был только алерт)
   if (!canCreateProjects) {
     setRequestModalOpen(true);
@@ -667,6 +671,9 @@ const createProjectAction = async (projectData?: {
     notifyError('Нет данных для создания проекта');
     return;
   }
+  if (creatingProjectRef.current) return;
+  creatingProjectRef.current = true;
+  setCreatingProject(true);
   
   try {
     const created = await createProject({
@@ -692,6 +699,9 @@ const createProjectAction = async (projectData?: {
     }
     // ⭐ №176: раньше текст ошибки терялся («Ошибка при создании проекта» без причины)
     notifyError('Не удалось создать проект: ' + text);
+  } finally {
+    creatingProjectRef.current = false;
+    setCreatingProject(false);
   }
 };
 
@@ -821,6 +831,9 @@ const handleConfirmDateUpdate = async () => {
     notifyError('Ошибка: нет данных объекта');
     return;
   }
+  if (creatingProjectRef.current) return;
+  creatingProjectRef.current = true;
+  setCreatingProject(true);
   
   try {
     //console.log('🟡 Шаг 1: Обновляем дату объекта...');
@@ -886,6 +899,9 @@ const handleConfirmDateUpdate = async () => {
   } catch (err: unknown) {
     console.error('❌ Ошибка в handleConfirmDateUpdate:', err);
     notifyError('Ошибка: ' + getApiErrorText(err, 'неизвестная ошибка'));
+  } finally {
+    creatingProjectRef.current = false;
+    setCreatingProject(false);
   }
 };
 
@@ -1752,8 +1768,10 @@ onBack: goBack,
       )}
 
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
-        <Button variant="outlined" onClick={handleCloseAddModal}>Отмена</Button>
-        <Button variant="contained" onClick={handleCreateProject}>Сохранить</Button>
+        <Button variant="outlined" onClick={handleCloseAddModal} disabled={creatingProject}>Отмена</Button>
+        <Button variant="contained" onClick={handleCreateProject} disabled={creatingProject}>
+          {creatingProject ? <CircularProgress size={18} color="inherit" /> : 'Сохранить'}
+        </Button>
       </Box>
     </Stack>
   </Paper>
@@ -2187,6 +2205,7 @@ onBack: goBack,
         }}
         onConfirm={handleConfirmDateUpdate}
         onCancel={() => setDateConflictDialog(prev => ({ ...prev, open: false }))}
+        loading={creatingProject}
         confirmText="Да, продлить объект"
         cancelText="Отмена"
       />

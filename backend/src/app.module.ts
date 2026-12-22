@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -30,6 +31,8 @@ import { BillingModule } from './billing/billing.module'; // ⭐ №404: тар�
 import { AdminModule } from './admin/admin.module'; // ⭐ №457: админка MVP
 import { AnnouncementsModule } from './announcements/announcements.module'; // ⭐ №460: объявления
 import { PaymentsModule } from './payments/payments.module'; // ⭐ №464: онлайн-оплата тарифа
+import { CreateRateLimitService } from './common/rate-limit/create-rate-limit.service'; // ⭐ №470
+import { CreateRateLimitInterceptor } from './common/rate-limit/create-rate-limit.interceptor'; // ⭐ №470
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -66,6 +69,10 @@ import { PaymentsModule } from './payments/payments.module'; // ⭐ №464: он
     PaymentsModule, // ⭐ №464: оплата тарифа (ЮKassa-ready, mock) — за флагом PAYMENTS_ENABLED
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    CreateRateLimitService,
+    { provide: APP_INTERCEPTOR, useClass: CreateRateLimitInterceptor },
+  ],
 })
 export class AppModule {}

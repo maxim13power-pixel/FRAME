@@ -4,10 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AccessRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service'; // ⭐ №168: журнал удалений
+import { BillingService } from '../billing/billing.service'; // ⭐ №470: лимиты при копии
+import { LimitsService } from '../billing/limits.service'; // ⭐ №470: лимиты при копии
+import { MAX_PROJECTS_PER_OBJECT } from '../common/technical-limits'; // ⭐ №470: технический потолок
 import { CreateProjectDto } from './dto/create-project.dto';
 import { CopyEstimateDto } from './dto/copy-estimate.dto'; // ⭐ №286
 import { CopyProjectDto } from './dto/copy-project.dto'; // ⭐ №307
@@ -37,7 +41,21 @@ export class ProjectsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService, // ⭐ №168
+    // ⭐ №470: копия проекта добавляет строки — проверяем лимит строк владельца.
+    // В юнит-тестах сервис собирается без биллинга, поэтому зависимости опциональны.
+    @Optional() private readonly billing?: BillingService,
+    @Optional() private readonly limits?: LimitsService,
   ) {}
+
+  /** ⭐ №470: технический потолок проектов на объект (не тарифный лимит). */
+  private async assertProjectCapacity(objectId: number) {
+    const count = await this.prisma.project.count({ where: { objectId } });
+    if (count >= MAX_PROJECTS_PER_OBJECT) {
+      throw new BadRequestException(
+        `В одном объекте не больше ${MAX_PROJECTS_PER_OBJECT} проектов — это технический предел. Удалите лишние или заведите новый объект.`,
+      );
+    }
+  }
 
   // ⭐ №168: отозванный доступ и наблюдатель — только чтение.
   private assertWritable(
@@ -193,6 +211,8 @@ export class ProjectsService {
       }
     }
 
+    await this.assertProjectCapacity(dto.objectId);
+
     return this.prisma.$transaction(async (tx) => {
       const catalogId =
         explicitCatalogId ?? (await ensureWorkingCatalog(tx, userId)).id;
@@ -277,6 +297,11 @@ export class ProjectsService {
       );
     }
 
+    const scope = this.billing
+      ? await this.billing.resolveProjectAccount(userId, targetProjectId)
+      : null;
+    const accountId = scope?.accountId ?? userId;
+
     // ⭐ №377: проверка «проект пуст» и вставка — в одной транзакции с блокировкой
     // проекта, иначе два параллельных copy-estimate дублируют смету.
     return this.prisma.$transaction(async (tx) => {
@@ -312,6 +337,11 @@ export class ProjectsService {
         },
       });
       if (rows.length === 0) return { created: 0 };
+      if (this.limits) {
+        // ⭐ №470: копия сметы — это новые строки, лимит строк владельца обязателен.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${accountId}`}))`;
+        await this.limits.assert(accountId, 'rows', rows.length);
+      }
 
       await tx.material.createMany({
         data: rows.map((m) => ({
@@ -366,6 +396,8 @@ export class ProjectsService {
       );
     }
 
+    await this.assertProjectCapacity(source.objectId);
+
     const startDate = dto.startDate
       ? new Date(dto.startDate)
       : source.startDate;
@@ -385,9 +417,19 @@ export class ProjectsService {
     const name = dto.name?.trim() || `${source.name} (копия)`;
     const note = dto.note !== undefined ? dto.note.trim() || null : source.note;
     const copyFacts = dto.copyFacts === true;
+    const rowsToCopy = source.materials.length;
+    const scope =
+      rowsToCopy > 0 && this.billing
+        ? await this.billing.resolveProjectAccount(userId, sourceId)
+        : null;
+    const accountId = scope?.accountId ?? userId;
 
     const created = await this.prisma.$transaction(
       async (tx) => {
+        if (this.limits && rowsToCopy > 0) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${accountId}`}))`;
+          await this.limits.assert(accountId, 'rows', rowsToCopy);
+        }
         const project = await tx.project.create({
           data: {
             name,

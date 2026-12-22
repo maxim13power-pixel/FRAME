@@ -263,21 +263,6 @@ export class AccessService {
     // ⭐ №182: нельзя открыть другому цены, которые скрыты у тебя самого
     this.assertCanDelegatePrices(myAccess, dto.hidePrices);
 
-    // ⭐ №408: лимит участников — по тарифу аккаунта-владельца объекта.
-    // Раздельно: пишущие (CUSTOMER/FOREMAN) и наблюдатели (VIEWER).
-    if (this.limits) {
-      const owner = await this.prisma.objectAccess.findFirst({
-        where: { objectId, role: AccessRole.CUSTOMER, revokedAt: null },
-        select: { userId: true },
-        orderBy: { id: 'asc' },
-      });
-      const accountId = owner?.userId ?? actorUserId;
-      await this.limits.assert(
-        accountId,
-        dto.role === AccessRole.VIEWER ? 'viewers' : 'writers',
-      );
-    }
-
     // Найти приглашаемого юзера
     const invitedUser = await this.resolveUser(dto);
 
@@ -323,10 +308,30 @@ export class AccessService {
 
     if (existing) {
       if (!existing.revokedAt) {
+        // ⭐ №470: сначала отвечаем «доступ уже есть», а не «лимит достигнут»:
+        // повторное приглашение существующего участника не должно упираться в лимит.
         throw new ConflictException(
           'У этого пользователя уже есть доступ к объекту',
         );
       }
+    }
+
+    // ⭐ №408: лимит участников — по тарифу аккаунта-владельца объекта.
+    // Раздельно: пишущие (CUSTOMER/FOREMAN) и наблюдатели (VIEWER).
+    if (this.limits) {
+      const owner = await this.prisma.objectAccess.findFirst({
+        where: { objectId, role: AccessRole.CUSTOMER, revokedAt: null },
+        select: { userId: true },
+        orderBy: { id: 'asc' },
+      });
+      const accountId = owner?.userId ?? actorUserId;
+      await this.limits.assert(
+        accountId,
+        dto.role === AccessRole.VIEWER ? 'viewers' : 'writers',
+      );
+    }
+
+    if (existing) {
       const restored = await this.prisma.objectAccess.update({
         where: { id: existing.id },
         data: {

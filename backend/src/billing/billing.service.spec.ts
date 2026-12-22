@@ -1,4 +1,4 @@
-﻿// backend/src/billing/billing.service.spec.ts
+// backend/src/billing/billing.service.spec.ts
 // ⭐ №404: тарифы и счётчики (этап 0). Enforcement не проверяем — его включает этап 1.
 import { BillingService, periodKey } from './billing.service';
 
@@ -97,20 +97,23 @@ describe('BillingService (этап 0)', () => {
   });
 
   describe('getUsage', () => {
-    it('считает объекты, строки, фото, участников — по объектам, где пользователь CUSTOMER', async () => {
+    it('считает по объектам, где пользователь владелец (первый CUSTOMER), а не со-админ', async () => {
       const prisma = {
+        object: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 10, accesses: [{ userId: 7 }] },
+            { id: 11, accesses: [{ userId: 7 }] },
+            // ⭐ №470: объект, где пользователь 7 — второй CUSTOMER, в квоту не входит
+            { id: 12, accesses: [{ userId: 99 }] },
+          ]),
+        },
         objectAccess: {
-          findMany: jest
-            .fn()
-            // 1-й вызов: объекты, где я админ
-            .mockResolvedValueOnce([{ objectId: 10 }, { objectId: 10 }, { objectId: 11 }])
-            // 2-й вызов: участники этих объектов
-            .mockResolvedValueOnce([
-              { userId: 7, role: 'CUSTOMER' },
-              { userId: 8, role: 'FOREMAN' },
-              { userId: 8, role: 'FOREMAN' },
-              { userId: 9, role: 'VIEWER' },
-            ]),
+          findMany: jest.fn().mockResolvedValue([
+            { userId: 7, role: 'CUSTOMER' },
+            { userId: 8, role: 'FOREMAN' },
+            { userId: 8, role: 'FOREMAN' },
+            { userId: 9, role: 'VIEWER' },
+          ]),
         },
         material: { count: jest.fn().mockResolvedValue(120) },
         materialPhoto: {
@@ -131,15 +134,16 @@ describe('BillingService (этап 0)', () => {
       expect(prisma.material.count).toHaveBeenCalledWith({
         where: { project: { objectId: { in: [10, 11] } } },
       });
+      expect(prisma.objectAccess.findMany).toHaveBeenCalledTimes(1);
     });
 
     it('объём считается вместе с миниатюрами (⭐ №410)', async () => {
       const prisma = {
+        object: {
+          findMany: jest.fn().mockResolvedValue([{ id: 10, accesses: [{ userId: 7 }] }]),
+        },
         objectAccess: {
-          findMany: jest
-            .fn()
-            .mockResolvedValueOnce([{ objectId: 10 }])
-            .mockResolvedValueOnce([]),
+          findMany: jest.fn().mockResolvedValue([]),
         },
         material: { count: jest.fn().mockResolvedValue(0) },
         materialPhoto: {
@@ -163,7 +167,8 @@ describe('BillingService (этап 0)', () => {
 
     it('без объектов не ходит в БД за строками и фото', async () => {
       const prisma = {
-        objectAccess: { findMany: jest.fn().mockResolvedValue([]) },
+        object: { findMany: jest.fn().mockResolvedValue([]) },
+        objectAccess: { findMany: jest.fn() },
         material: { count: jest.fn() },
         materialPhoto: { aggregate: jest.fn() },
       };
@@ -195,14 +200,17 @@ describe('BillingService (этап 0)', () => {
             }),
           ),
         },
+        object: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 1, accesses: [{ userId: 7 }] },
+            { id: 2, accesses: [{ userId: 7 }] },
+          ]),
+        },
         objectAccess: {
-          findMany: jest
-            .fn()
-            .mockResolvedValueOnce([{ objectId: 1 }, { objectId: 2 }])
-            .mockResolvedValueOnce([
-              { userId: 8, role: 'FOREMAN' },
-              { userId: 9, role: 'VIEWER' },
-            ]),
+          findMany: jest.fn().mockResolvedValue([
+            { userId: 8, role: 'FOREMAN' },
+            { userId: 9, role: 'VIEWER' },
+          ]),
         },
         material: { count: jest.fn().mockResolvedValue(4500) },
         materialPhoto: {
@@ -268,7 +276,7 @@ describe('BillingService (этап 0)', () => {
   });
 
   describe('authorizePdfExport (№405/№406)', () => {
-    // списание проверяем в режиме on: в off/shadow authorize не списывает (№408)
+    // лимиты проверяем в on; в off/shadow счётчик уже двигается, но запрета нет (№470)
     beforeEach(() => {
       process.env.BILLING_ENFORCE = 'on';
     });
@@ -345,7 +353,6 @@ describe('BillingService (этап 0)', () => {
       expect(res.used).toBe(1);
       expect(res.left).toBe(2);
       expect(res.rows).toBe(3);
-      expect(res.watermark).toBe(true);
       expect(res.accountId).toBe(7);
       expect(res.token).toMatch(/^\d+\.[0-9a-f]{16}\.[0-9a-f]{64}$/);
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -402,33 +409,40 @@ describe('BillingService (этап 0)', () => {
 
       expect(res.allowed).toBe(true);
       expect(res.accountId).toBe(7); // квота владельца, не прораба
-      expect(res.watermark).toBe(false); // план владельца — платный
       expect(res.limit).toBe(1000);
       expect(res.maxRows).toBe(10000);
     });
 
-    it('off: не списывает и знак не включает (продукт как до биллинга)', async () => {
+    it('off: не блокирует, но считает фактическую выгрузку', async () => {
       delete process.env.BILLING_ENFORCE;
       const prisma = makePrisma();
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 1 }])
+        .mockResolvedValueOnce([{ pdfUsed: 1 }]);
       const res = await makeService(prisma).authorizePdfExport(7, input);
 
       expect(res.allowed).toBe(true);
-      expect(res.watermark).toBe(false);
-      expect(res.token).toBeUndefined();
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(res.used).toBe(1);
+      expect(res.reused).toBe(false);
+      expect(res.token).toBeDefined();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
 
-    it('shadow: считает, но не списывает и не блокирует', async () => {
+    it('shadow: считает и не блокирует даже сверх лимита', async () => {
       process.env.BILLING_ENFORCE = 'shadow';
       const prisma = makePrisma();
-      // 200 строк при лимите 150 — в shadow всё равно пропускаем, только лог
+      // 200 строк при лимите 150 — в shadow пропускаем, но счётчик двигаем
       prisma.material.aggregate.mockResolvedValue({ _count: { _all: 200 }, _max: { updatedAt: new Date() } });
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 1 }])
+        .mockResolvedValueOnce([{ pdfUsed: 1 }]);
       const res = await makeService(prisma).authorizePdfExport(7, input);
 
       expect(res.allowed).toBe(true);
       expect(res.rows).toBe(200);
-      expect(prisma.$transaction).not.toHaveBeenCalled(); // счётчик не двигаем
+      expect(res.used).toBe(1);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
 });

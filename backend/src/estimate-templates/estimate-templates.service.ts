@@ -5,14 +5,21 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { BillingService } from '../billing/billing.service'; // ⭐ №470: лимит строк
+import { LimitsService } from '../billing/limits.service'; // ⭐ №470: лимит строк
 import { CreateEstimateTemplateDto } from './dto/create-estimate-template.dto';
 import { ApplyEstimateTemplateDto } from './dto/apply-estimate-template.dto';
 
 @Injectable()
 export class EstimateTemplatesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly billing?: BillingService,
+    @Optional() private readonly limits?: LimitsService,
+  ) {}
 
   // ⭐ Доступ к проекту (детерминированный резолв — как в materials.service.ts).
   private async checkProjectAccess(projectId: number, userId: number) {
@@ -137,19 +144,33 @@ export class EstimateTemplatesService {
       return { created: 0 };
     }
 
-    await this.prisma.material.createMany({
-      data: template.items.map((it) => ({
-        name: it.name,
-        unit: it.unit,
-        specQuantity: it.quantity,
-        priceItemId: it.priceItemId,
-        unitPrice: it.unitPrice,
-        materialItemId: it.materialItemId,
-        materialUnitPrice: it.materialUnitPrice,
-        projectId: dto.projectId,
-        isSpecLocked: true, // защита спецификации (как у обычных материалов)
-      })),
-    });
+    const data = template.items.map((it) => ({
+      name: it.name,
+      unit: it.unit,
+      specQuantity: it.quantity,
+      priceItemId: it.priceItemId,
+      unitPrice: it.unitPrice,
+      materialItemId: it.materialItemId,
+      materialUnitPrice: it.materialUnitPrice,
+      projectId: dto.projectId,
+      isSpecLocked: true, // защита спецификации (как у обычных материалов)
+    }));
+
+    if (this.billing && this.limits) {
+      // ⭐ №470: применение шаблона — это пакет новых строк, тот же лимит.
+      const scope = await this.billing.resolveProjectAccount(
+        userId,
+        dto.projectId,
+      );
+      const accountId = scope?.accountId ?? userId;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`limit:account:${accountId}`}))`;
+        await this.limits!.assert(accountId, 'rows', data.length);
+        await tx.material.createMany({ data });
+      });
+    } else {
+      await this.prisma.material.createMany({ data });
+    }
 
     return { created: template.items.length };
   }

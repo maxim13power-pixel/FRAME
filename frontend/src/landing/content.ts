@@ -26,7 +26,7 @@ export const HERO = {
     'Импорт смет из Excel и шаблоны',
   ],
   hintStrong: 'Старт бесплатно:',
-  hint: '1 объект, 150 строк сметы, 5 фото. Без установки — вход по паролю или через Яндекс ID.',
+  hint: '2 объекта, 150 строк сметы, 5 фото. Без установки — вход по паролю или через Яндекс ID.',
   visual: {
     kicker: 'Смета · пример данных',
     title: 'Квартира-образец, 68 м²',
@@ -107,7 +107,7 @@ export interface Step {
 export const HOW = {
   eyebrow: 'Как это работает',
   title: 'От сметы до факта\u00A0— четыре шага',
-  text: 'Начать можно с одного объекта. На бесплатном «Старте» — 1 объект, 150 строк и 5 фото.',
+  text: 'Начать можно с одного объекта, а на бесплатном «Старте» — 2 объекта, 150 строк и 5 фото.',
   steps: [
     {
       number: '01',
@@ -242,7 +242,7 @@ export const PRICING = {
   loading: 'Загружаем тарифы…',
   error: 'Не удалось загрузить тарифы. Обновите страницу — цены и лимиты подтянутся из приложения.',
   descriptions: {
-    FREE: 'Для одного объекта и первых фиксаций.',
+    FREE: 'Для первых двух объектов и знакомства с сервисом.',
     FOREMAN: 'Для регулярной работы на нескольких объектах.',
     TEAM: 'Для команды и большого объёма работ.',
   } as Record<string, string>,
@@ -278,9 +278,8 @@ export const formatPlanLimits = (plan: LandingPlan): string[] => {
     limits.push(`${formatCount(Math.round(plan.maxStorageMb / 1024))} ГБ фото`);
   }
 
-  const watermark = plan.priceMonthly === 0 ? ', с водяным знаком' : '';
   limits.push(
-    `PDF: ${formatCount(plan.maxPdfPerMonth)}/мес, до ${formatCount(plan.maxExportRows)} строк${watermark}`,
+    `PDF: ${formatCount(plan.maxPdfPerMonth)}/мес, до ${formatCount(plan.maxExportRows)} строк`,
   );
   limits.push(
     plan.maxWriters === 0
@@ -335,7 +334,7 @@ export const FAQ = {
 export const FINAL_CTA = {
   eyebrow: 'Начните с одного объекта',
   title: 'Проверьте FRAME на своём объекте',
-  text: 'Бесплатно\u00A0— 1 объект, 150 строк сметы, 5 фото. Регистрация по паролю или через Яндекс ID.',
+  text: 'Бесплатно\u00A0— 2 объекта, 150 строк сметы, 5 фото. Регистрация по паролю или через Яндекс ID.',
 };
 
 export const META = {

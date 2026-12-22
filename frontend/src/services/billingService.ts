@@ -76,6 +76,48 @@ export const fetchBillingMe = async (): Promise<BillingSnapshot> => {
   return data;
 };
 
+// ⭐ №470: разрешение на PDF-выгрузку фиксирует счётчик на сервере. В off/shadow
+// сервер считает, но не блокирует; в on — возвращает allowed:false по лимитам.
+export interface PdfExportAuthorization {
+  allowed: boolean;
+  code?: 'LIMIT_PDF' | 'LIMIT_EXPORT_ROWS' | 'NO_ACCESS';
+  accountId?: number;
+  used: number;
+  limit: number;
+  left: number;
+  maxRows: number;
+  rows: number;
+  token?: string;
+  expiresAt?: string;
+  reused?: boolean;
+}
+
+export const authorizePdfExport = async (payload: {
+  projectId: number;
+  materialIds?: number[];
+  search?: string;
+  categoryId?: number;
+}): Promise<PdfExportAuthorization> => {
+  const { data } = await api.post<PdfExportAuthorization>(
+    '/billing/exports/pdf/authorize',
+    payload,
+  );
+  return data;
+};
+
+export const pdfExportErrorMessage = (res: PdfExportAuthorization): string => {
+  if (res.code === 'LIMIT_EXPORT_ROWS') {
+    return `В смете ${res.rows} строк — для PDF на текущем тарифе доступно до ${res.maxRows}. Уменьшите смету или оформите тариф повыше.`;
+  }
+  if (res.code === 'LIMIT_PDF') {
+    return `Лимит PDF на этот месяц исчерпан (${res.used}/${res.limit}). Оформите тариф повыше в «Настройках».`;
+  }
+  if (res.code === 'NO_ACCESS') {
+    return 'Нет доступа к проекту для выгрузки PDF.';
+  }
+  return 'Не удалось получить разрешение на выгрузку PDF.';
+};
+
 // ⭐ №464: онлайн-оплата тарифа (ЮKassa-ready; mock — только для тестов)
 export type PaymentStatusCode = 'PENDING' | 'SUCCEEDED' | 'CANCELED';
 export type PayablePlanCode = 'FOREMAN' | 'TEAM';

@@ -94,6 +94,10 @@ import type { EstimateTemplate } from '../services/estimateTemplateService';
 // ⭐ №290: «Добавить из шаблона» — смета из любого доступного проекта (как при создании проекта)
 import { copyEstimateFromProject, fetchAvailableProjects } from '../services/projectService';
 import type { AvailableProject } from '../services/projectService';
+import {
+  authorizePdfExport,
+  pdfExportErrorMessage,
+} from '../services/billingService';
 // ⭐ XLSX/PDF-генераторы грузим по требованию (внутри handleExport) — иначе xlsx+pdfmake
 // тянутся в бандл страницы «Сметы» и замедляют её открытие.
 import type { ExportMeta } from '../utils/exportMaterials';
@@ -694,6 +698,12 @@ const handleExport = useCallback(
         projectId: projectId ?? '',
       };
       const includePrices = !hidePrices;
+      if (kind === 'pdf') {
+        if (!projectId) throw new Error('Не выбран проект для выгрузки PDF');
+        // ⭐ №470: сервер учитывает PDF и отдаёт разрешение по лимитам тарифа.
+        const auth = await authorizePdfExport({ projectId: Number(projectId) });
+        if (!auth.allowed) throw new Error(pdfExportErrorMessage(auth));
+      }
       // ⭐ Библиотеки выгрузки подгружаем только при клике (ленивый чанк)
       const { exportMaterialsXlsx, exportMaterialsPdf } = await import('../utils/exportMaterials');
       if (kind === 'xlsx') {
@@ -738,6 +748,16 @@ const handlePrint = useCallback(async () => {
     return;
   }
   try {
+    if (!projectId) throw new Error('Не выбран проект для печати');
+    // ⭐ №470: печать — тоже PDF-документ, поэтому учитываем её как выгрузку.
+    // Для страницы передаём её строки: это отдельный документ со своим хешем.
+    const auth = await authorizePdfExport({
+      projectId: Number(projectId),
+      ...(printOnlyPage
+        ? { materialIds: rows.map((row) => row.id) }
+        : {}),
+    });
+    if (!auth.allowed) throw new Error(pdfExportErrorMessage(auth));
     const meta: ExportMeta = {
       objectName: currentObject?.name || '',
       projectName: currentProject?.name || '',

@@ -7,10 +7,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AccessRole, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { LimitsService } from '../billing/limits.service'; // ⭐ №470: лимит строк
+import { MAX_PROJECTS_PER_OBJECT } from '../common/technical-limits'; // ⭐ №470
 import { ObjectsService } from '../objects/objects.service';
 import {
   loadAccessGrants,
@@ -40,6 +43,9 @@ export class ObjectTemplatesService {
     private prisma: PrismaService,
     private objects: ObjectsService,
     private audit: AuditService,
+    // ⭐ №470: объект создаётся через ObjectsService (лимит объектов), а строки
+    // из шаблона раньше создавались без проверки — закрываем этот обход.
+    @Optional() private readonly limits?: LimitsService,
   ) {}
 
   private async isAdmin(userId: number) {
@@ -231,6 +237,21 @@ export class ObjectTemplatesService {
     const admin = await this.isAdmin(userId);
     if (!template.isPublic && template.authorId !== userId && !admin) {
       throw new NotFoundException('Шаблон не найден');
+    }
+
+    const rowsToCopy = template.projects.reduce(
+      (sum, project) => sum + project.materials.length,
+      0,
+    );
+    if (template.projects.length > MAX_PROJECTS_PER_OBJECT) {
+      throw new BadRequestException(
+        `В объекте из шаблона не больше ${MAX_PROJECTS_PER_OBJECT} проектов — это технический предел.`,
+      );
+    }
+    if (this.limits && rowsToCopy > 0) {
+      // Проверяем до создания объекта: иначе при исчерпанном лимите строк
+      // останется пустой объект, который займёт слот.
+      await this.limits.assert(userId, 'rows', rowsToCopy);
     }
 
     // Объект создаём через ObjectsService — он же выдаёт доступ создателю

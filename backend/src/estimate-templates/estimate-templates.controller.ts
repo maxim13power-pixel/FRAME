@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { EstimateTemplatesService } from './estimate-templates.service';
 import { CreateEstimateTemplateDto } from './dto/create-estimate-template.dto';
 import { ApplyEstimateTemplateDto } from './dto/apply-estimate-template.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('estimate-templates')
 @UseGuards(JwtAuthGuard)
@@ -27,6 +28,7 @@ export class EstimateTemplatesController {
   }
 
   @Post()
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: CreateEstimateTemplateDto,
@@ -41,6 +43,7 @@ export class EstimateTemplatesController {
   }
 
   @Post(':id/apply')
+  @RateLimitCreates()
   apply(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))

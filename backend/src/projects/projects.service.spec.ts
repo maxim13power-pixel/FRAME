@@ -257,6 +257,7 @@ describe('ProjectsService — копия проекта (№307)', () => {
     project: {
       findUnique: jest.fn(),
       create: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
     material: { createMany: jest.fn() },
     projectHidden: { findUnique: jest.fn() },
@@ -298,6 +299,7 @@ describe('ProjectsService — копия проекта (№307)', () => {
     jest.clearAllMocks();
     prisma.project.findUnique.mockResolvedValue(sourceProject);
     prisma.project.create.mockResolvedValue({ id: 99 });
+    prisma.project.count.mockResolvedValue(0);
     prisma.material.createMany.mockResolvedValue({ count: 1 });
     prisma.projectHidden.findUnique.mockResolvedValue(null);
     // Доступ к проекту (findProjectAccess) и к объекту (findLiveAccess)
@@ -385,6 +387,15 @@ describe('ProjectsService — копия проекта (№307)', () => {
 
     await expect(service.copyProject(29, {}, 7)).rejects.toBeInstanceOf(
       ForbiddenException,
+    );
+    expect(prisma.project.create).not.toHaveBeenCalled();
+  });
+
+  it('технический потолок проектов на объект ⇒ копия запрещена (№470)', async () => {
+    prisma.project.count.mockResolvedValue(200);
+
+    await expect(service.copyProject(29, {}, 7)).rejects.toThrow(
+      /технический предел/,
     );
     expect(prisma.project.create).not.toHaveBeenCalled();
   });

@@ -7,6 +7,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BrigadesService } from './brigades.service';
 import { CreateBrigadeDto } from './dto/create-brigade.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 import { UpdateBrigadeDto } from './dto/update-brigade.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { LogShiftDto } from './dto/log-shift.dto';
@@ -28,6 +29,7 @@ export class BrigadesController {
   }
 
   @Post()
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })) dto: CreateBrigadeDto,
     @Req() req,

@@ -19,6 +19,7 @@ import { CreateObjectDto } from './dto/create-object.dto';
 import { CopyObjectDto } from './dto/copy-object.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ObjectAccessGuard } from '../auth/object-access.guard';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('objects')
 @UseGuards(JwtAuthGuard, ObjectAccessGuard) // JWT + централизованная проверка доступа к объекту
@@ -30,6 +31,7 @@ export class ObjectsController {
   ) {}
 
   @Post()
+  @RateLimitCreates()
   create(@Body() createObjectDto: CreateObjectDto, @Req() req) {
     return this.objectsService.create(createObjectDto, req.user.userId);
   }
@@ -67,6 +69,7 @@ export class ObjectsController {
 
   /** ⭐ Создать копию объекта (проекты + смета, опционально факт и новые цены). */
   @Post(':id/copy')
+  @RateLimitCreates()
   copyObject(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CopyObjectDto,

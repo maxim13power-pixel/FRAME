@@ -489,10 +489,16 @@ const Admin: React.FC = () => {
     const max = item.limits[metric];
     return max == null ? `${item.usage[metric]}` : `${item.usage[metric]} / ${max}`;
   };
-  const photoValue = (item: AdminLimitsItem) =>
-    item.limits.photos != null
-      ? `${item.usage.photos} / ${item.limits.photos}`
-      : `${item.usage.storageMb} / ${item.limits.storageMb ?? '∞'} МБ`;
+  // ⭐ №470: на платных показываем и количество фото, и объём: «31 фото · 2 МБ / 15 360 МБ».
+  const photoValue = (item: AdminLimitsItem) => {
+    const photos = `${item.usage.photos.toLocaleString('ru-RU')} фото`;
+    if (item.limits.photos != null) {
+      return `${photos} / ${item.limits.photos.toLocaleString('ru-RU')} фото`;
+    }
+    return item.limits.storageMb != null
+      ? `${photos} · ${item.usage.storageMb.toLocaleString('ru-RU')} МБ / ${item.limits.storageMb.toLocaleString('ru-RU')} МБ`
+      : `${photos} · ${item.usage.storageMb.toLocaleString('ru-RU')} МБ`;
+  };
   const openLimitsTariff = (item: AdminLimitsItem) =>
     openTariff({
       id: item.userId,
@@ -548,7 +554,7 @@ const Admin: React.FC = () => {
               <MetricCard label="Проектов" value={stats.projects} />
               <MetricCard label="Строк смет" value={stats.materials} />
               <MetricCard label="Фиксаций объёмов" value={stats.fixations} />
-              <MetricCard label="Фото" value={stats.photos} />
+              <MetricCard label="Фото (всего)" value={stats.photos} />
             </Box>
             <Paper sx={{ p: 2, borderRadius: 2 }}>
               <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>

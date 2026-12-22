@@ -1,4 +1,4 @@
-﻿// backend/src/billing/billing.service.ts
+// backend/src/billing/billing.service.ts
 // ⭐ №404 (этап 0): тарифы и использование аккаунта — ТОЛЬКО ЧТЕНИЕ.
 // Лимиты ещё не включаются: enforcement появится на этапе 1 за флагом BILLING_ENFORCE.
 // Тарифы и лимиты живут в БД (`plans`), см. docs/PRICING.md §2 и scripts/seed-plans.js.
@@ -161,24 +161,43 @@ export class BillingService {
   }
 
   /**
+   * ⭐ №470: объекты, где пользователь — владелец (первый активный CUSTOMER),
+   * а не просто со-администратор чужого объекта. Именно первый CUSTOMER платит
+   * за объект (см. resolveProjectAccount), поэтому и квота должна считаться по нему.
+   */
+  private async getOwnedObjectIds(userId: number): Promise<number[]> {
+    const owned = await this.prisma.object.findMany({
+      where: {
+        isArchived: false,
+        accesses: {
+          some: { userId, role: 'CUSTOMER', projectId: null, revokedAt: null },
+        },
+      },
+      select: {
+        id: true,
+        accesses: {
+          where: { role: 'CUSTOMER', projectId: null, revokedAt: null },
+          orderBy: { id: 'asc' },
+          take: 1,
+          select: { userId: true },
+        },
+      },
+    });
+    return owned
+      .filter((object) => object.accesses[0]?.userId === userId)
+      .map((object) => object.id);
+  }
+
+  /**
    * Использование аккаунта. Считаем COUNT(*), а не денормализованные счётчики:
    * единственный «настоящий» счётчик — PDF-экспорты за месяц (он в subscriptions).
-   * Аккаунт = объекты, где пользователь админ (AccessRole.CUSTOMER).
+   * Аккаунт = объекты, где пользователь владелец (первый CUSTOMER).
    */
   async getUsage(
     userId: number,
     sub?: Subscription | null,
   ): Promise<UsageView> {
-    const owned = await this.prisma.objectAccess.findMany({
-      where: {
-        userId,
-        role: 'CUSTOMER',
-        revokedAt: null,
-        object: { isArchived: false },
-      },
-      select: { objectId: true },
-    });
-    const objectIds = [...new Set(owned.map((o) => o.objectId))];
+    const objectIds = await this.getOwnedObjectIds(userId);
     const pdfUsed = this.pdfUsed(sub);
 
     if (objectIds.length === 0) {
@@ -380,7 +399,6 @@ export class BillingService {
     left: number;
     maxRows: number;
     rows: number;
-    watermark: boolean;
     token?: string;
     expiresAt?: string;
     reused?: boolean;
@@ -395,7 +413,6 @@ export class BillingService {
       left: 0,
       maxRows: 0,
       rows: 0,
-      watermark: true,
     };
     if (!scope) return { allowed: false, code: 'NO_ACCESS', ...empty };
 
@@ -408,35 +425,20 @@ export class BillingService {
       input.projectId,
     );
 
-    // ⭐ №408: матрица режимов — в off/shadow НИЧЕГО не списываем и знак не включаем.
-    // off    — продукт как до биллинга: без лимитов и без знака;
-    // shadow — считаем и логируем «как если бы», но счётчик не двигаем;
-    // on     — списываем и ставим знак по тарифу.
+    // ⭐ №470: PDF-экспорт учитываем ВСЕГДА, чтобы счётчик был виден владельцу
+    // и в тестовом режиме. Блокируем только в on; off/shadow — считаем и пишем
+    // would-block в лог. Водяного знака нет ни на одном тарифе.
     const mode = this.mode;
-    if (mode !== 'on') {
-      const wouldBlock =
-        rows > plan.maxExportRows || usedBefore >= plan.maxPdfPerMonth;
-      if (wouldBlock) {
-        console.warn(
-          `[billing:would-block-export] mode=${mode} account=${accountId} actor=${actorUserId} project=${input.projectId} plan=${plan.code} rows=${rows} pdfUsed=${usedBefore} maxRows=${plan.maxExportRows} maxPdf=${plan.maxPdfPerMonth}`,
-        );
-      }
-      return {
-        allowed: true,
-        accountId,
-        used: usedBefore,
-        limit: plan.maxPdfPerMonth,
-        left: Math.max(0, plan.maxPdfPerMonth - usedBefore),
-        maxRows: plan.maxExportRows,
-        rows,
-        watermark: false, // в off/shadow документ выглядит как раньше
-        reused: false,
-      };
+    const enforce = mode === 'on';
+    const wouldBlockRows = rows > plan.maxExportRows;
+    const wouldBlockPdf = usedBefore >= plan.maxPdfPerMonth;
+    if (!enforce && (wouldBlockRows || wouldBlockPdf)) {
+      console.warn(
+        `[billing:would-block-export] mode=${mode} account=${accountId} actor=${actorUserId} project=${input.projectId} plan=${plan.code} rows=${rows} pdfUsed=${usedBefore} maxRows=${plan.maxExportRows} maxPdf=${plan.maxPdfPerMonth}`,
+      );
     }
 
-    const watermark = plan.priceMonthly === 0;
-
-    if (rows > plan.maxExportRows) {
+    if (enforce && wouldBlockRows) {
       return {
         allowed: false,
         code: 'LIMIT_EXPORT_ROWS',
@@ -446,7 +448,6 @@ export class BillingService {
         left: Math.max(0, plan.maxPdfPerMonth - usedBefore),
         maxRows: plan.maxExportRows,
         rows,
-        watermark,
       };
     }
 
@@ -482,16 +483,27 @@ export class BillingService {
         `;
           if (stake.length === 0) return { reused: true as const };
 
-          const charge = await tx.$queryRaw<Array<{ pdfUsed: number }>>`
-          UPDATE "subscriptions"
-             SET "pdfUsed" = CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" + 1 ELSE 1 END,
-                 "pdfPeriod" = ${key},
-                 "updatedAt" = now()
-           WHERE "userId" = ${accountId}
-             AND (CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" ELSE 0 END) < ${plan.maxPdfPerMonth}
-          RETURNING "pdfUsed"
-        `;
-          if (charge.length === 0) throw new Error('PDF_LIMIT');
+          const charge = enforce
+            ? await tx.$queryRaw<Array<{ pdfUsed: number }>>`
+                UPDATE "subscriptions"
+                   SET "pdfUsed" = CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" + 1 ELSE 1 END,
+                       "pdfPeriod" = ${key},
+                       "updatedAt" = now()
+                 WHERE "userId" = ${accountId}
+                   AND (CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" ELSE 0 END) < ${plan.maxPdfPerMonth}
+                RETURNING "pdfUsed"
+              `
+            : await tx.$queryRaw<Array<{ pdfUsed: number }>>`
+                UPDATE "subscriptions"
+                   SET "pdfUsed" = CASE WHEN "pdfPeriod" = ${key} THEN "pdfUsed" + 1 ELSE 1 END,
+                       "pdfPeriod" = ${key},
+                       "updatedAt" = now()
+                 WHERE "userId" = ${accountId}
+                RETURNING "pdfUsed"
+              `;
+          if (charge.length === 0) {
+            throw new Error(enforce ? 'PDF_LIMIT' : 'PDF_CHARGE_FAILED');
+          }
           return { reused: false as const, used: charge[0].pdfUsed };
         },
         { timeout: 15_000 },
@@ -509,7 +521,6 @@ export class BillingService {
           left: 0,
           maxRows: plan.maxExportRows,
           rows,
-          watermark,
         };
       }
       throw err;
@@ -532,7 +543,6 @@ export class BillingService {
       left: Math.max(0, plan.maxPdfPerMonth - used),
       maxRows: plan.maxExportRows,
       rows,
-      watermark,
       token,
       expiresAt: expiresAt.toISOString(),
       reused: result.reused,

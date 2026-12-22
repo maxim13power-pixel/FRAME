@@ -10,6 +10,7 @@ import { CreateReportDto } from './dto/create-report.dto';
 import { UpdateReportDto } from './dto/update-report.dto';
 import { AddReportItemDto } from './dto/add-report-item.dto';
 import { UpdateReportItemDto } from './dto/update-report-item.dto';
+import { RateLimitCreates } from '../common/rate-limit/create-rate-limit.decorator'; // ⭐ №470
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard)
@@ -88,6 +89,7 @@ export class ReportsController {
   }
 
   @Post()
+  @RateLimitCreates()
   create(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
     dto: CreateReportDto,
