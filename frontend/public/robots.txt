@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /settings
+Disallow: /objects
+Disallow: /brigades
+Disallow: /warehouse
+Disallow: /rentals
+Disallow: /analytics
+Disallow: /users
+Disallow: /snapshots
+Disallow: /camera-test
+Disallow: /invite/
+Disallow: /reset-password
+Disallow: /forgot-password
+
+Sitemap: https://frame-app.ru/sitemap.xml

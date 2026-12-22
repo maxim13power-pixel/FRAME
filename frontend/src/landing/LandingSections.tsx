@@ -25,7 +25,10 @@ import {
   PRICING,
   REGISTER_URL,
   SCREENS,
+  formatMoney,
+  formatPlanLimits,
 } from './content';
+import { useLandingPlans } from './useLandingPlans';
 
 export function PainSection() {
   return (
@@ -145,6 +148,8 @@ export function AudienceSection() {
 }
 
 export function PricingSection() {
+  const { plans, loading, error } = useLandingPlans();
+
   return (
     <Box
       component="section"
@@ -159,32 +164,46 @@ export function PricingSection() {
           title={PRICING.title}
           text={PRICING.text}
         />
-        <Box className="fl-plans">
-          {PRICING.plans.map((plan) => (
-            <Box component="article" className="fl-plan" key={plan.name}>
-              <Typography component="h3" className="fl-plan-name">
-                {plan.name}
-              </Typography>
-              <Box className="fl-plan-price-row">
-                <Box component="span" className="fl-plan-price">
-                  {plan.price}
-                </Box>
-                <Box component="span" className="fl-plan-period">
-                  {plan.period}
-                </Box>
-              </Box>
-              <Typography className="fl-plan-description">{plan.description}</Typography>
-              <Box component="ul" className="fl-plan-limits">
-                {plan.limits.map((limit) => (
-                  <Box component="li" key={limit}>
-                    <CheckRoundedIcon aria-hidden="true" />
-                    <span>{limit}</span>
+        {loading && (
+          <Typography className="fl-pricing-note" role="status">
+            {PRICING.loading}
+          </Typography>
+        )}
+        {error && (
+          <Typography className="fl-pricing-note" role="alert">
+            {PRICING.error}
+          </Typography>
+        )}
+        {!loading && !error && (
+          <Box className="fl-plans">
+            {plans.map((plan) => (
+              <Box component="article" className="fl-plan" key={plan.code}>
+                <Typography component="h3" className="fl-plan-name">
+                  {plan.name}
+                </Typography>
+                <Box className="fl-plan-price-row">
+                  <Box component="span" className="fl-plan-price">
+                    {formatMoney(plan.priceMonthly)}
                   </Box>
-                ))}
+                  <Box component="span" className="fl-plan-period">
+                    {PRICING.period}
+                  </Box>
+                </Box>
+                <Typography className="fl-plan-description">
+                  {PRICING.descriptions[plan.code] ?? ''}
+                </Typography>
+                <Box component="ul" className="fl-plan-limits">
+                  {formatPlanLimits(plan).map((limit) => (
+                    <Box component="li" key={limit}>
+                      <CheckRoundedIcon aria-hidden="true" />
+                      <span>{limit}</span>
+                    </Box>
+                  ))}
+                </Box>
               </Box>
-            </Box>
-          ))}
-        </Box>
+            ))}
+          </Box>
+        )}
         <Typography className="fl-pricing-note">{PRICING.included}</Typography>
         <Box className="fl-pricing-cta">
           <Button

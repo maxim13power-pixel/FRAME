@@ -11,6 +11,11 @@ export function useLandingMeta(): void {
     const existing = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     const hadDescription = existing !== null;
     const previousDescription = existing?.getAttribute('content') ?? null;
+    // canonical ставим только на время лендинга: index.html общий для SPA, а /terms,
+    // /privacy и приложение не должны объявлять себя главной страницей.
+    const existingCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const hadCanonical = existingCanonical !== null;
+    const previousCanonical = existingCanonical?.getAttribute('href') ?? null;
 
     const description = existing ?? document.createElement('meta');
     if (!existing) {
@@ -18,6 +23,13 @@ export function useLandingMeta(): void {
       document.head.appendChild(description);
     }
     description.setAttribute('content', META.description);
+
+    const canonical = existingCanonical ?? document.createElement('link');
+    if (!existingCanonical) {
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', `${window.location.origin}/`);
 
     document.title = META.title;
     document.documentElement.lang = 'ru';
@@ -29,6 +41,11 @@ export function useLandingMeta(): void {
         description.remove();
       } else if (previousDescription !== null) {
         description.setAttribute('content', previousDescription);
+      }
+      if (!hadCanonical) {
+        canonical.remove();
+      } else if (previousCanonical !== null) {
+        canonical.setAttribute('href', previousCanonical);
       }
     };
   }, []);

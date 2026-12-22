@@ -1,5 +1,5 @@
-// Тексты и данные лендинга. Отдельно от вёрстки: цифры тарифов и факты
-// сверяются с docs/PRICING.md, а не набираются заново в каждом компоненте.
+// Тексты и данные лендинга. Тарифы (цены, лимиты) приходят из API приложения
+// (GET /billing/plans), чтобы не держать третью копию docs/PRICING.md и БД.
 
 export const CTA_LABEL = 'Попробовать бесплатно';
 export const LOGIN_LABEL = 'Войти';
@@ -217,12 +217,20 @@ export const AUDIENCE = {
   ] satisfies Audience[],
 } as const;
 
-export interface Plan {
+/** Публичный тариф из GET /billing/plans. */
+export interface LandingPlan {
+  code: string;
   name: string;
-  price: string;
-  period: string;
-  description: string;
-  limits: string[];
+  priceMonthly: number;
+  maxObjects: number;
+  maxRows: number;
+  maxPhotos: number | null;
+  maxStorageMb: number | null;
+  maxPdfPerMonth: number;
+  maxExportRows: number;
+  maxWriters: number;
+  maxViewers: number;
+  historyMonths: number;
 }
 
 export const PRICING = {
@@ -230,30 +238,62 @@ export const PRICING = {
   title: 'Сколько стоит и что входит',
   text: 'Цены\u00A0— за месяц. Сейчас доступен бесплатный «Старт»: оплата платных тарифов ещё не подключена, оформить их нельзя.',
   included: 'XLSX, скрытие цен и справочники цен есть на всех тарифах.',
-  plans: [
-    {
-      name: 'Старт',
-      price: '0 ₽',
-      period: '/ мес',
-      description: 'Для одного объекта и первых фиксаций.',
-      limits: ['1 объект', '150 строк сметы', '5 фото', 'PDF — 3 в месяц'],
-    },
-    {
-      name: 'Прораб',
-      price: '499 ₽',
-      period: '/ мес',
-      description: 'Для регулярной работы на нескольких объектах.',
-      limits: ['5 объектов', '5\u00A0000 строк сметы', '3 ГБ фото', 'PDF — 200 в месяц'],
-    },
-    {
-      name: 'Бригада',
-      price: '1\u00A0490 ₽',
-      period: '/ мес',
-      description: 'Для команды и большого объёма работ.',
-      limits: ['20 объектов', '30\u00A0000 строк сметы', '15 ГБ фото', 'PDF — 1\u00A0000 в месяц'],
-    },
-  ] satisfies Plan[],
+  period: '/ мес',
+  loading: 'Загружаем тарифы…',
+  error: 'Не удалось загрузить тарифы. Обновите страницу — цены и лимиты подтянутся из приложения.',
+  descriptions: {
+    FREE: 'Для одного объекта и первых фиксаций.',
+    FOREMAN: 'Для регулярной работы на нескольких объектах.',
+    TEAM: 'Для команды и большого объёма работ.',
+  } as Record<string, string>,
 } as const;
+
+/** Русское склонение после числа. */
+const plural = (value: number, forms: [string, string, string]): string => {
+  const mod100 = Math.abs(value) % 100;
+  const mod10 = mod100 % 10;
+  if (mod100 >= 11 && mod100 <= 19) return forms[2];
+  if (mod10 === 1) return forms[0];
+  if (mod10 >= 2 && mod10 <= 4) return forms[1];
+  return forms[2];
+};
+
+const formatCount = (value: number): string => value.toLocaleString('ru-RU');
+
+/**
+ * Полный список условий тарифа для карточки. Цифры — только из API,
+ * подписи и склонения — здесь.
+ */
+export const formatPlanLimits = (plan: LandingPlan): string[] => {
+  const limits = [
+    `${formatCount(plan.maxObjects)} ${plural(plan.maxObjects, ['объект', 'объекта', 'объектов'])}`,
+    `${formatCount(plan.maxRows)} ${plural(plan.maxRows, ['строка', 'строки', 'строк'])} сметы`,
+  ];
+
+  if (plan.maxPhotos != null) {
+    limits.push(
+      `${formatCount(plan.maxPhotos)} ${plural(plan.maxPhotos, ['активное фото', 'активных фото', 'активных фото'])}`,
+    );
+  } else if (plan.maxStorageMb != null) {
+    limits.push(`${formatCount(Math.round(plan.maxStorageMb / 1024))} ГБ фото`);
+  }
+
+  const watermark = plan.priceMonthly === 0 ? ', с водяным знаком' : '';
+  limits.push(
+    `PDF: ${formatCount(plan.maxPdfPerMonth)}/мес, до ${formatCount(plan.maxExportRows)} строк${watermark}`,
+  );
+  limits.push(
+    plan.maxWriters === 0
+      ? 'Писатели: только владелец'
+      : `Писатели: владелец + ${formatCount(plan.maxWriters)}`,
+  );
+  limits.push(`Наблюдатели: до ${formatCount(plan.maxViewers)}`);
+  limits.push(
+    `История фиксаций: ${formatCount(plan.historyMonths)} ${plural(plan.historyMonths, ['месяц', 'месяца', 'месяцев'])}`,
+  );
+
+  return limits;
+};
 
 export interface FaqItem {
   question: string;
