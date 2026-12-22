@@ -629,6 +629,16 @@ const catalogLabel = (c: PriceCatalogData) => {
 // ⭐ Экспорт XLSX/PDF (клиентская генерация)
 const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
 const [exportModalOpen, setExportModalOpen] = useState(false);
+// ⭐ №470: Excel собирается на устройстве; после успешной выгрузки — короткая пауза,
+// чтобы случайно не запускать тяжёлую генерацию снова и снова.
+const [excelCooldownLeft, setExcelCooldownLeft] = useState(0);
+useEffect(() => {
+  if (excelCooldownLeft <= 0) return;
+  const timer = window.setTimeout(() => {
+    setExcelCooldownLeft((value) => Math.max(0, value - 1));
+  }, 1000);
+  return () => window.clearTimeout(timer);
+}, [excelCooldownLeft]);
 // ⭐ №202: импорт сметы из Excel
 const [importOpen, setImportOpen] = useState(false);
 // ⭐ №208: одно меню «Из шаблона» вместо отдельных кнопок импорта и шаблона
@@ -720,6 +730,7 @@ const handleExport = useCallback(
           }
         }
         exportMaterialsXlsx(materials, meta, includePrices, fixes);
+        setExcelCooldownLeft(10);
       } else {
         exportMaterialsPdf(materials, meta, includePrices);
       }
@@ -2758,8 +2769,16 @@ onChange={(e) => setCategoryFilter(e.target.value === '' ? null : Number(e.targe
         <Paper sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: { xs: '90%', sm: 320 }, p: 3, borderRadius: 2 }}>
           <Typography variant="h6" gutterBottom>Скачать</Typography>
           <Stack spacing={1}>
-            <Button variant="outlined" startIcon={<PictureAsPdfIcon />} onClick={() => { setExportModalOpen(false); handleExport('pdf'); }} fullWidth>PDF</Button>
-            <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={() => { setExportModalOpen(false); handleExport('xlsx'); }} fullWidth>Excel</Button>
+            <Button variant="outlined" startIcon={<PictureAsPdfIcon />} onClick={() => { setExportModalOpen(false); handleExport('pdf'); }} disabled={exporting !== null} fullWidth>PDF</Button>
+            <Button
+              variant="outlined"
+              startIcon={<FileDownloadIcon />}
+              onClick={() => { setExportModalOpen(false); handleExport('xlsx'); }}
+              disabled={exporting !== null || excelCooldownLeft > 0}
+              fullWidth
+            >
+              {excelCooldownLeft > 0 ? `Excel (ещё ${excelCooldownLeft} с)` : 'Excel'}
+            </Button>
             {/* ⭐ №383: печать из браузера — с галочкой «только текущую страницу» */}
             {!isMobile && (
               <>
