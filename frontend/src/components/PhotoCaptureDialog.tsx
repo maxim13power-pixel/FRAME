@@ -10,11 +10,12 @@ import {
 import AddAPhotoIcon from '@mui/icons-material/AddAPhoto';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import RotateRightIcon from '@mui/icons-material/RotateRight';
 import CloseIcon from '@mui/icons-material/Close';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import FlashOffIcon from '@mui/icons-material/FlashOff';
 import SwitchCameraIcon from '@mui/icons-material/SwitchCamera';
-import { preparePhoto, formatFileSize } from '../utils/photoCompress';
+import { preparePhoto, rotatePreparedPhoto, formatFileSize } from '../utils/photoCompress';
 import type { PreparedPhoto } from '../utils/photoCompress';
 import { uploadMaterialPhoto } from '../services/photoService';
 import { getApiErrorMessage } from '../utils/errors';
@@ -78,7 +79,7 @@ interface QueueItem {
   key: string;
   prepared: PreparedPhoto;
   comment: string;
-  status: 'ready' | 'uploading' | 'error';
+  status: 'ready' | 'rotating' | 'uploading' | 'error';
   progress: number;
   error?: string;
 }
@@ -134,6 +135,8 @@ const PhotoCaptureDialog: React.FC<Props> = ({
   const sessionRef = useRef(0);
   // objectURL превью нужно освобождать — храним актуальный список для cleanup
   const urlsRef = useRef<string[]>([]);
+  // Защита от двойного нажатия «повернуть», пока идёт перекодировка.
+  const rotatingRef = useRef<Set<string>>(new Set());
 
   // ⭐ №435: СТАБИЛЬНЫЙ ref для <video>. Раньше ref был инлайновой стрелкой — React снимал
   // и заново навешивал его на каждом рендере, сбрасывал srcObject и вызывал play(); во время
@@ -434,8 +437,35 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   };
 
+  // Поворот на 90° по часовой. Работаем от base-кадров, поэтому можно крутить
+  // сколько угодно раз без накопления потерь JPEG.
+  const rotateItem = async (key: string) => {
+    if (rotatingRef.current.has(key)) return;
+    const target = items.find((i) => i.key === key);
+    if (!target || target.status !== 'ready') return;
+    rotatingRef.current.add(key);
+    updateItem(key, { status: 'rotating' });
+    try {
+      const next = await rotatePreparedPhoto(
+        target.prepared,
+        target.prepared.rotation + 90,
+      );
+      URL.revokeObjectURL(target.prepared.previewUrl);
+      urlsRef.current = urlsRef.current.filter(
+        (url) => url !== target.prepared.previewUrl,
+      );
+      urlsRef.current.push(next.previewUrl);
+      updateItem(key, { prepared: next, status: 'ready' });
+    } catch (err) {
+      updateItem(key, { status: 'ready' });
+      setError(err instanceof Error ? err.message : 'Не удалось повернуть фото');
+    } finally {
+      rotatingRef.current.delete(key);
+    }
+  };
+
   const uploadAll = async () => {
-    const ready = items.filter((i) => i.status !== 'error');
+    const ready = items.filter((i) => i.status === 'ready');
     if (ready.length === 0) return;
     setUploading(true);
     setError('');
@@ -468,16 +498,23 @@ const PhotoCaptureDialog: React.FC<Props> = ({
     if (uploaded > 0) onUploaded();
   };
 
-  const readyCount = items.filter((i) => i.status !== 'error').length;
+  const readyCount = items.filter((i) => i.status === 'ready').length;
+  const rotating = items.some((i) => i.status === 'rotating');
 
   return (
     <>
-    <Dialog open={open} onClose={uploading ? undefined : onClose} fullScreen={fullScreen} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={uploading || rotating ? undefined : onClose}
+      fullScreen={fullScreen}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 6 }}>
         Фото: {materialName}
         <IconButton
           onClick={onClose}
-          disabled={uploading}
+          disabled={uploading || rotating}
           sx={{ position: 'absolute', right: 8, top: 8 }}
           aria-label="Закрыть"
         >
@@ -490,7 +527,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
             <Button
               variant="contained"
               startIcon={<AddAPhotoIcon />}
-              disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
+              disabled={
+                preparing || uploading || rotating || items.length >= MAX_PHOTOS_PER_UPLOAD
+              }
               onClick={openCamera}
               sx={{ flex: 1, textTransform: 'none' }}
             >
@@ -500,7 +539,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
           <Button
             variant={hasCamera ? 'outlined' : 'contained'}
             startIcon={<PhotoLibraryIcon />}
-            disabled={preparing || uploading || items.length >= MAX_PHOTOS_PER_UPLOAD}
+            disabled={
+              preparing || uploading || rotating || items.length >= MAX_PHOTOS_PER_UPLOAD
+            }
             onClick={() => galleryRef.current?.click()}
             sx={{ flex: 1, textTransform: 'none' }}
           >
@@ -535,8 +576,8 @@ const PhotoCaptureDialog: React.FC<Props> = ({
           }}
         />
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-          Фото сжимаются автоматически (до 1600 px, JPEG) — исходный размер не влияет на скорость.
-          До {MAX_PHOTOS_PER_UPLOAD} фото за раз.
+          Фото сжимаются на устройстве (до 1600 px, JPEG) — на сервер уходит сжатая копия.
+          До {MAX_PHOTOS_PER_UPLOAD} фото за раз. Повернуть кадр можно кнопкой рядом с корзиной.
         </Typography>
         {preparing && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
@@ -582,14 +623,31 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                     {` • ${item.comment.length}/500`}
                     {item.comment.length >= 500 ? ' — лимит' : ''}
                   </Typography>
-                  <IconButton
-                    size="small"
-                    onClick={() => removeItem(item.key)}
-                    disabled={item.status === 'uploading'}
-                    aria-label="Убрать фото"
-                  >
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                    <IconButton
+                      size="small"
+                      onClick={() => void rotateItem(item.key)}
+                      disabled={item.status !== 'ready'}
+                      aria-label="Повернуть фото на 90°"
+                      title="Повернуть на 90°"
+                    >
+                      {item.status === 'rotating' ? (
+                        <CircularProgress size={16} />
+                      ) : (
+                        <RotateRightIcon fontSize="small" />
+                      )}
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => removeItem(item.key)}
+                      disabled={
+                        item.status === 'uploading' || item.status === 'rotating'
+                      }
+                      aria-label="Убрать фото"
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
                 </Box>
                 {item.status === 'uploading' && (
                   <LinearProgress variant="determinate" value={item.progress} sx={{ mt: 0.5, borderRadius: 1 }} />
@@ -605,11 +663,17 @@ const PhotoCaptureDialog: React.FC<Props> = ({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={uploading} sx={{ textTransform: 'none' }}>Отмена</Button>
+        <Button
+          onClick={onClose}
+          disabled={uploading || rotating}
+          sx={{ textTransform: 'none' }}
+        >
+          Отмена
+        </Button>
         <Button
           variant="contained"
           onClick={() => void uploadAll()}
-          disabled={uploading || preparing || readyCount === 0}
+          disabled={uploading || preparing || rotating || readyCount === 0}
           sx={{ textTransform: 'none' }}
         >
           {uploading ? 'Загружаем…' : `Загрузить${readyCount > 0 ? ` (${readyCount})` : ''}`}
