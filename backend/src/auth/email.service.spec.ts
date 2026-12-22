@@ -42,8 +42,10 @@ describe('EmailService — защита тестовых адресов', () => 
 
     interface SendMailPayload {
       from?: string;
+      subject?: string;
       text?: string;
       html?: string;
+      headers?: Record<string, string>;
     }
     const sendMail = jest.fn<
       Promise<{ messageId: string }>,
@@ -69,5 +71,12 @@ describe('EmailService — защита тестовых адресов', () => 
     expect(payload.from).toBe('FRAME <user>');
     expect(payload.text).toContain('123456');
     expect(payload.html).toContain('123456');
+    // ⭐ №471: «FRAME» капсом в теме давало SpamAssassin +0.5 SUBJ_ALL_CAPS.
+    expect(payload.subject).toBe('Код подтверждения — Frame');
+    // ⭐ №471: RFC 3834-заголовки и нормальный футер (не заменяют DMARC).
+    expect(payload.headers?.['Auto-Submitted']).toBe('auto-generated');
+    expect(payload.headers?.['X-Auto-Response-Suppress']).toBe('All');
+    expect(payload.text).toContain('https://frame-app.ru');
+    expect(payload.html).toContain('https://frame-app.ru');
   });
 });

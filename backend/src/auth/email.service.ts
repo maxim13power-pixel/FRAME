@@ -24,6 +24,39 @@ export class EmailService {
       : `FRAME <${this.fromEmail}>`;
   }
 
+  /**
+   * ⭐ №471: письма — автоматические. RFC 3834-заголовки не дают автоответчикам
+   * и фильтрам принять код за переписку; ссылка на сайт и поддержку в футере
+   * помогают репутации отправителя. Это не замена DMARC — запись _dmarc всё ещё
+   * обязательна (см. docs/AMVERA.md).
+   */
+  private autoHeaders(): Record<string, string> {
+    return {
+      'Auto-Submitted': 'auto-generated',
+      'X-Auto-Response-Suppress': 'All',
+    };
+  }
+
+  private footerText(): string[] {
+    return [
+      '',
+      'FRAME — сметы и факт на объекте',
+      'https://frame-app.ru',
+      'Поддержка: support@frame-app.ru',
+      'Это автоматическое письмо, отвечать на него не нужно.',
+    ];
+  }
+
+  private footerHtml(): string {
+    return `
+      <p style="color: #999; font-size: 12px; margin-top: 24px;">
+        <a href="https://frame-app.ru" style="color: #1976d2;">FRAME</a> — сметы и факт на объекте.<br/>
+        Поддержка: <a href="mailto:support@frame-app.ru" style="color: #1976d2;">support@frame-app.ru</a>.<br/>
+        Это автоматическое письмо, отвечать на него не нужно.
+      </p>
+    `;
+  }
+
   constructor() {
     // №209: сначала новые SMTP_*, затем устаревшие BREVO_*
     const host = process.env.SMTP_HOST || process.env.BREVO_SMTP_HOST;
@@ -121,7 +154,8 @@ export class EmailService {
       await this.send({
         from: this.fromHeader(),
         to: email,
-        subject: 'Восстановление пароля — FRAME',
+        subject: 'Восстановление пароля — Frame',
+        headers: this.autoHeaders(),
         text: [
           'Восстановление пароля во FRAME',
           '',
@@ -130,6 +164,7 @@ export class EmailService {
           '',
           'Ссылка действительна 1 час.',
           'Если вы не запрашивали сброс пароля, проигнорируйте это письмо.',
+          ...this.footerText(),
         ].join('\n'),
         html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -141,6 +176,7 @@ export class EmailService {
           </a>
           <p style="color: #666; font-size: 14px;">Ссылка действительна 1 час.</p>
           <p style="color: #999; font-size: 12px;">Если вы не запрашивали сброс пароля, проигнорируйте это письмо.</p>
+          ${this.footerHtml()}
         </div>
       `,
       });
@@ -169,6 +205,7 @@ export class EmailService {
         from: this.fromHeader(),
         to,
         subject,
+        headers: this.autoHeaders(),
         text,
         html: `
         <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto;">
@@ -196,7 +233,8 @@ export class EmailService {
       await this.send({
         from: this.fromHeader(),
         to: email,
-        subject: 'Код подтверждения — FRAME',
+        subject: 'Код подтверждения — Frame',
+        headers: this.autoHeaders(),
         text: [
           'Подтверждение email во FRAME',
           '',
@@ -204,6 +242,7 @@ export class EmailService {
           '',
           'Код действителен 15 минут.',
           'Если вы не регистрировались в FRAME, проигнорируйте это письмо.',
+          ...this.footerText(),
         ].join('\n'),
         html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -214,6 +253,7 @@ export class EmailService {
           </p>
           <p style="color: #666; font-size: 14px;">Код действителен 15 минут.</p>
           <p style="color: #999; font-size: 12px;">Если вы не регистрировались в FRAME, проигнорируйте это письмо.</p>
+          ${this.footerHtml()}
         </div>
       `,
       });

@@ -612,8 +612,9 @@ const PhotoCaptureDialog: React.FC<Props> = ({
         />
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
           Для фото можно выбрать «Сильно» (1280 px), «Слабо» (1920 px) или «Как есть»
-          (оригинал до 5 МБ). Исходник — до 20 МБ, на сервер уходит не больше 5 МБ.
-          До {MAX_PHOTOS_PER_UPLOAD} фото за раз. Поворот — для сжатых вариантов.
+          (оригинал до 15 МБ). Исходник — до 20 МБ, на сервер уходит не больше 15 МБ.
+          До {MAX_PHOTOS_PER_UPLOAD} фото за раз. Поворот работает для всех режимов;
+          «Как есть» после поворота пересохраняется в JPEG высокого качества.
         </Typography>
         {preparing && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
@@ -676,16 +677,11 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                   </ToggleButton>
                   <ToggleButton
                     value="original"
-                    disabled={
-                      !item.prepared.originalAvailable ||
-                      item.prepared.rotation !== 0
-                    }
+                    disabled={!item.prepared.originalAvailable}
                     title={
                       !item.prepared.originalAvailable
-                        ? 'Оригинал больше 5 МБ или формат не поддерживается'
-                        : item.prepared.rotation !== 0
-                          ? 'Исходный кадр нельзя повернуть без пережатия — выберите сжатие'
-                          : 'Оставить оригинальный файл без сжатия (до 5 МБ)'
+                        ? 'Оригинал больше 15 МБ или формат не поддерживается'
+                        : 'Оригинал без сжатия (до 15 МБ); при повороте — JPEG высокого качества'
                     }
                     sx={{ textTransform: 'none', py: 0.25 }}
                   >
@@ -699,9 +695,14 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                     color={item.comment.length >= 500 ? 'warning.main' : 'text.secondary'}
                     fontWeight={item.comment.length >= 500 ? 600 : 400}
                   >
-                    {item.prepared.preset === 'original'
+                    {item.prepared.preset === 'original' &&
+                    item.prepared.rotation === 0
                       ? `${formatFileSize(item.prepared.file.size)} (как есть)`
-                      : `${formatFileSize(item.prepared.source.size)} → ${formatFileSize(item.prepared.file.size)}`}
+                      : `${formatFileSize(item.prepared.source.size)} → ${formatFileSize(item.prepared.file.size)}${
+                          item.prepared.preset === 'original'
+                            ? ' (оригинал, повёрнут)'
+                            : ''
+                        }`}
                     {` • ${item.prepared.width}×${item.prepared.height}`}
                     {` • ${item.comment.length}/500`}
                     {item.comment.length >= 500 ? ' — лимит' : ''}
@@ -710,14 +711,11 @@ const PhotoCaptureDialog: React.FC<Props> = ({
                     <IconButton
                       size="small"
                       onClick={() => void rotateItem(item.key)}
-                      disabled={
-                        item.status !== 'ready' ||
-                        item.prepared.preset === 'original'
-                      }
+                      disabled={item.status !== 'ready'}
                       aria-label="Повернуть фото на 90°"
                       title={
                         item.prepared.preset === 'original'
-                          ? 'Для «Как есть» поворот недоступен — выберите сжатие'
+                          ? 'Повернуть на 90° (оригинал пересохранится в JPEG)'
                           : 'Повернуть на 90°'
                       }
                     >

@@ -1,11 +1,11 @@
 // frontend/src/utils/photoCompress.ts
 // ⭐ №228: сжатие фото ДО загрузки (главное — не гонять 10–20 МБ с телефона).
 // ⭐ №470: три режима — «Сильно» (1280 px), «Слабо» (1920 px) и «Как есть»
-// (оригинал, если он не больше 5 МБ и сервер принимает формат).
-// Исходник ограничен 20 МБ: больше — телефон отдаст RAW/панораму. На сервер
-// уходит не больше 5 МБ (PHOTO_MAX_UPLOAD_BYTES), это же проверяет backend.
+// (оригинал, если он не больше 15 МБ и сервер принимает формат).
+// ⭐ №471: «Как есть» тоже можно повернуть — тогда кадр пересохраняется в JPEG
+// высокого качества в пределах 15 МБ. Исходник ограничен 20 МБ.
 export const PHOTO_MAX_SOURCE_BYTES = 20 * 1024 * 1024;
-export const PHOTO_MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const PHOTO_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const PHOTO_THUMB_SIDE = 320;
 export const PHOTO_THUMB_QUALITY = 0.75;
 
@@ -47,7 +47,7 @@ export interface PreparedPhoto {
   preset: PhotoPreset;
   /** Исходный файл: из него можно пересобрать другой пресет без потерь. */
   source: File;
-  /** Можно ли отправить исходник как есть (≤5 МБ и формат принимает сервер). */
+  /** Можно ли отправить исходник как есть (≤15 МБ и формат принимает сервер). */
   originalAvailable: boolean;
 }
 
@@ -133,9 +133,35 @@ const canUseOriginal = async (file: File): Promise<boolean> =>
   file.size <= PHOTO_MAX_UPLOAD_BYTES && (await detectUploadableMime(file)) != null;
 
 /**
- * Готовит фото к отправке в выбранном режиме. Поворот применяется к сжатым
- * режимам; «Как есть» — оригинальный файл и ручной поворот не поддерживает.
- * HEIC/HEIF: если браузер не умеет декодировать — понятная ошибка (Safari умеет).
+ * Повёрнутый «Как есть»: сохраняем кадр в исходном разрешении, но JPEG высокого
+ * качества. Если файл не влезает в 15 МБ — снижаем качество, затем (в крайнем
+ * случае) разрешение. Это лучше, чем запрещать поворот «Как есть».
+ */
+const ORIGINAL_ROTATE_QUALITIES = [0.95, 0.92, 0.9, 0.85, 0.8, 0.72, 0.65];
+
+const rotateOriginal = async (
+  img: HTMLImageElement,
+  rotation: PhotoRotation,
+): Promise<{ blob: Blob; width: number; height: number }> => {
+  let maxSide = Math.max(img.naturalWidth, img.naturalHeight);
+  while (maxSide >= 1) {
+    for (const quality of ORIGINAL_ROTATE_QUALITIES) {
+      const result = await drawScaled(img, maxSide, quality, rotation);
+      if (result.blob.size <= PHOTO_MAX_UPLOAD_BYTES) return result;
+    }
+    const nextSide = Math.floor(maxSide * 0.85);
+    if (nextSide >= maxSide) break;
+    maxSide = nextSide;
+  }
+  throw new Error(
+    'Не удалось сохранить «Как есть» после поворота в пределах 15 МБ — выберите «Слабо»',
+  );
+};
+
+/**
+ * Готовит фото к отправке в выбранном режиме. «Как есть» при повороте
+ * пересохраняется в JPEG высокого качества; HEIC/HEIF без поддержки браузера —
+ * понятная ошибка (Safari умеет декодировать).
  */
 export async function preparePhoto(
   file: File,
@@ -147,30 +173,43 @@ export async function preparePhoto(
   }
   const nextRotation = normalizePhotoRotation(rotation);
   const originalAvailable = await canUseOriginal(file);
-  if (preset === 'original') {
-    if (nextRotation !== 0) {
-      throw new Error(
-        'Фото «как есть» нельзя повернуть без пережатия — выберите «Сильно» или «Слабо»',
-      );
-    }
-    if (!originalAvailable) {
-      throw new Error(
-        'Оригинал нельзя загрузить как есть: он больше 5 МБ или формат не поддерживается — выберите сжатие',
-      );
-    }
+  if (preset === 'original' && !originalAvailable) {
+    throw new Error(
+      'Оригинал нельзя загрузить как есть: он больше 15 МБ или формат не поддерживается — выберите сжатие',
+    );
   }
 
   const { img, url } = await loadImage(file);
   try {
     if (preset === 'original') {
-      const thumb = await drawScaled(img, PHOTO_THUMB_SIDE, PHOTO_THUMB_QUALITY);
+      if (nextRotation === 0) {
+        const thumb = await drawScaled(img, PHOTO_THUMB_SIDE, PHOTO_THUMB_QUALITY);
+        return {
+          file,
+          thumb: thumb.blob,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          previewUrl: URL.createObjectURL(file),
+          rotation: 0,
+          preset,
+          source: file,
+          originalAvailable: true,
+        };
+      }
+      const main = await rotateOriginal(img, nextRotation);
+      const thumb = await drawScaled(
+        img,
+        PHOTO_THUMB_SIDE,
+        PHOTO_THUMB_QUALITY,
+        nextRotation,
+      );
       return {
-        file,
+        file: main.blob,
         thumb: thumb.blob,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        previewUrl: URL.createObjectURL(file),
-        rotation: 0,
+        width: main.width,
+        height: main.height,
+        previewUrl: URL.createObjectURL(main.blob),
+        rotation: nextRotation,
         preset,
         source: file,
         originalAvailable: true,
@@ -209,16 +248,7 @@ export async function applyPhotoPreset(
   preset: PhotoPreset,
 ): Promise<PreparedPhoto> {
   if (prepared.preset === preset) return prepared;
-  if (preset === 'original' && prepared.rotation !== 0) {
-    throw new Error(
-      'Фото повёрнуто. «Как есть» доступно для исходного кадра — выберите сжатие',
-    );
-  }
-  return preparePhoto(
-    prepared.source,
-    preset,
-    preset === 'original' ? 0 : prepared.rotation,
-  );
+  return preparePhoto(prepared.source, preset, prepared.rotation);
 }
 
 /**
@@ -229,9 +259,6 @@ export async function rotatePreparedPhoto(
   prepared: PreparedPhoto,
   rotation: number,
 ): Promise<PreparedPhoto> {
-  if (prepared.preset === 'original') {
-    throw new Error('Фото «как есть» нельзя повернуть без пережатия');
-  }
   const nextRotation = normalizePhotoRotation(rotation);
   if (nextRotation === prepared.rotation) return prepared;
   return preparePhoto(prepared.source, prepared.preset, nextRotation);

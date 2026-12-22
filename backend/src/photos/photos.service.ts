@@ -288,7 +288,7 @@ export class PhotosService {
     }
     const size = file.size ?? file.buffer.length;
     if (size > PHOTO_MAX_BYTES) {
-      throw new BadRequestException('Фото больше 5 МБ');
+      throw new BadRequestException('Фото больше 15 МБ');
     }
     const mime = detectImageMime(file.buffer);
     if (!mime) {
