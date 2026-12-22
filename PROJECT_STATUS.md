@@ -7813,10 +7813,14 @@ Firefox поведение не меняется).
    `FRAME`; SpamAssassin давал +0.5 `SUBJ_ALL_CAPS`), добавлены RFC 3834-заголовки
    `Auto-Submitted: auto-generated`, `X-Auto-Response-Suppress: All` и футер с `frame-app.ru`
    и `support@frame-app.ru`.
-4. **Диагностика спама (до деплоя этой правки):** письмо прогнано через mail-tester:
-   **9.7/10**, SpamAssassin **0.3/5**, `SPF pass`, `DKIM pass` (1024-bit), **`dmarc=none`**;
-   тема давала +0.5 за капс. В DNS `_dmarc.frame-app.ru` всё ещё отсутствует. Нужно добавить
-   TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru` (SPF/DKIM уже есть).
+4. **Диагностика спама:** до правок mail-tester **9.7/10**, SpamAssassin **0.3/5**,
+   `SPF pass`, `DKIM pass` (1024-bit), **`dmarc=none`**; `SUBJ_ALL_CAPS` давал +0.5.
+   Владелец добавил TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`;
+   локальный `Resolve-DnsName` сначала показывал NXDOMAIN из-за негативного кэша, после
+   `Clear-DnsClientCache` запись видна (и на ns1/ns2.reg.ru, и на 1.1.1.1).
+   **После деплоя №471 и DMARC повторный mail-tester: 10/10**, `X-Spam-Status: No/-0.2/5.0`,
+   `SPF pass`, `DKIM pass`, **`dmarc=pass (p=none)`**; в raw-заголовках есть `Auto-Submitted`,
+   `X-Auto-Response-Suppress`, тема `Код подтверждения — Frame` и футер с сайтом/поддержкой.
 5. **Проверка в Chrome (CDP):** 2400×1800 original 3,59 МБ → 90° 4,20 МБ (1800×2400) → 180° →
    0° возвращает исходный файл; переключение `light → original` сохраняет поворот; файл >15 МБ
    отклоняется с понятной ошибкой.
@@ -7827,14 +7831,16 @@ Firefox поведение не меняется).
 - `npm run test:e2e` по-прежнему падает на старом ESM-импорте `@nestjs/axios` (не из этих правок).
 - eslint: изменённые фронт-файлы — 0; новые строки backend проходят, в старых
   `email.service.ts`/`photos.service.ts`/`photo-validation.ts` остаются baseline prettier/no-unsafe.
-- Chrome CDP — см. п.5; почтовая диагностика mail-tester — см. п.4.
+- Chrome CDP — см. п.5; почтовая диагностика mail-tester: до правок 9.7/10, после правок и
+  DMARC — 10/10, dmarc=pass.
 - Прод: `2a9ead2` → Amvera be `cab2eff`, fe `fb6d6dc`; `/health` 200, `/billing/plans` → 2/10/20.
   Проверено: новые ассеты `index-KSnTnw7X.js`, `Landing-D7APpIOX.js`, `Admin-wOUetDnc.js`,
   `Materials-9tiQSxr6.js`, `photoCompress-mepivkBY.js` отдаются с 200; в `Materials` есть
   «оригинал, повёрнут» и «при повороте — JPEG высокого качества», в `photoCompress` — 15 МБ.
 
-НЕ ПРОВЕРЕНО: живой вид на телефоне, реальная загрузка 15 МБ через UI; DMARC — действие владельца,
-после него нужен повторный mail-tester. `BILLING_ENFORCE`/`PAYMENTS_ENABLED` не включались.
+НЕ ПРОВЕРЕНО: живой вид на телефоне, реальная загрузка 15 МБ через UI, фактический inbox у
+конкретного получателя (mail-tester 10/10). DMARC пока `p=none`; после сбора отчётов можно
+усилить до `p=quarantine`. `BILLING_ENFORCE`/`PAYMENTS_ENABLED` не включались.
 
 
 ## ⭐ №470 — ТАРИФЫ 2/10/20, ЗАКРЫТИЕ ОБХОДОВ, PDF БЕЗ ЗНАКА, ФОТО-ПРЕСЕТЫ И ОХЛАЖДЕНИЕ (22.12.2026)

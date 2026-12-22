@@ -57,9 +57,9 @@
 >   Excel — 10 с после выгрузки.
 > - №471 фото/почта: «Как есть» теперь можно поворачивать (JPEG высокого качества в пределах
 >   15 МБ, возврат 0° — исходник), лимит итогового фото 15 МБ (исходник 20 МБ). Почта: тема
->   «Frame» вместо капса, RFC 3834-заголовки и футер; mail-tester до правки 9.7/10, SpamAssassin
->   0.3/5, SPF/DKIM pass, **dmarc=none**. В DNS всё ещё нет `_dmarc` — владельцу добавить TXT
->   `v=DMARC1; p=none; rua=mailto:support@frame-app.ru` и повторить тест; SMTP уже работает.
+>   «Frame» вместо капса, RFC 3834-заголовки и футер; до правок mail-tester 9.7/10, SpamAssassin
+>   0.3/5, SPF/DKIM pass, `dmarc=none`. Владелец добавил TXT `_dmarc` (`p=none`); после деплоя
+>   повторный mail-tester **10/10**, SpamAssassin -0.2/5, **dmarc=pass**; заголовки и футер в письме.
 >   Прод-бандлы №471: `index-KSnTnw7X.js`, `Landing-D7APpIOX.js`, `Admin-wOUetDnc.js`,
 >   `Materials-9tiQSxr6.js`, `photoCompress-mepivkBY.js`.
 >
@@ -70,18 +70,22 @@
 > 4,20 МБ 1800×2400 → 180° → 0° возвращает исходник; переключение пресетов сохраняет поворот;
 > файл >15 МБ отклоняется. Прод: `/health` 200, `/billing/plans` → 2 / 10 / 20, `/billing/me`
 > и authorize без токена → 401; новые ассеты отдаются с 200, robots/sitemap/og-image — 200.
+> Почта: mail-tester 10/10, `dmarc=pass`, `X-Spam-Status: No/-0.2/5.0`; локальный NXDOMAIN был
+> негативным кэшем — помог `Clear-DnsClientCache`.
 > eslint изменённых фронт-файлов и новых backend-файлов — 0 ошибок; в старых
 > `auth.service*.ts`/`email.service.ts`/`photos.service.ts` и backend-контроллерах остаются
 > baseline замечания no-unsafe/format, не из этих правок.
 > Деплой: `2a9ead2` → Amvera be `cab2eff`, fe `fb6d6dc` (перед ним №470: `2e920f0`+`0c160b3` →
 > be `bcf9867`, fe `e49ce16`).
 >
-> **Ждёт владельца (сделать руками, ПЕРВЫМ — почта):**
+> **Ждёт владельца (сделать руками):**
 > 1. **SMTP:** пароль приложения заменён владельцем; письма уходят. При сбое — `npm --prefix backend run mail:check`
 >    и логи backend.
-> 2. **DNS (главное для спама):** добавить TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`
->    (на 22.12.2026 записи всё ещё нет). Текущая диагностика mail-tester: SPF/DKIM pass, DMARC=none;
->    после добавления — проверить `dmarc=pass` в заголовках и повторить mail-tester/письмо.
+> 2. **DNS:** TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru` добавлен владельцем
+>    22.12.2026. Mail-tester после деплоя и DMARC: **10/10**, dmarc=pass, SPF/DKIM pass.
+>    Локальный `Resolve-DnsName` может ругаться NXDOMAIN из-за негативного кэша — `Clear-DnsClientCache`
+>    или проверка через `-Server 1.1.1.1`. Позже, после сбора DMARC-отчётов, можно усилить до
+>    `p=quarantine`; проверить фактический inbox на Gmail/Яндекс.
 > 3. `BILLING_ENFORCE` и `PAYMENTS_ENABLED` пока не включать (решение владельца 22.12 — «пока
 >    тестируем, переключимся позже»). С №470 PDF-счётчик идёт даже в `off`/`shadow`; блокировка — только `on`.
 >    Когда включим: `BILLING_ENFORCE=shadow` → через неделю `on`; тест оплаты с mock → потом выключить;

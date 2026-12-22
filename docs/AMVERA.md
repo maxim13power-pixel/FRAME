@@ -67,20 +67,20 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
    - SPF: TXT `v=spf1 redirect=_spf.yandex.net`;
    - DKIM: TXT `mail._domainkey` — ключ, выданный Яндексом (сейчас 1024-битный);
    - **DMARC:** TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`.
-     На 22.12.2026 записи `_dmarc.frame-app.ru` в DNS нет — это один из факторов
-     попадания писем в спам. После сбора отчётов можно усилить до `p=quarantine`.
+     Владелец добавил запись 22.12.2026. После сбора отчётов можно усилить до `p=quarantine`.
 3. **После правок** письмо проверяется реальной регистрацией на `https://frame-app.ru`
    (не `*@local.test`) и просмотром заголовков: должны быть `spf=pass`, `dkim=pass`,
    `dmarc=pass`. В логах backend неудачная отправка теперь даёт 503 пользователю и
    запись `❌ Ошибка отправки кода`; в production письмо без успешной отправки не
    считается отправленным.
-4. **Проверка 22.12.2026 (после замены SMTP-пароля):** письма доходят, но у получателя
-   попадают в спам. Mail-tester по текущей версии: **9.7/10**, SpamAssassin **0.3/5**,
-   `SPF pass`, `DKIM pass` (1024-bit), **`dmarc=none`**; тема давала +0.5 `SUBJ_ALL_CAPS`.
-   В №471 тема переведена в обычный регистр, добавлены `Auto-Submitted` /
-   `X-Auto-Response-Suppress` и футер. **Главное действие — TXT `_dmarc`:** без него
-   получатель видит `dmarc=none`. После добавления записи повторить mail-tester и
-   реальное письмо.
+4. **Проверка 22.12.2026:** после замены SMTP-пароля письма доходили, но попадали в спам.
+   До правок mail-tester: **9.7/10**, SpamAssassin **0.3/5**, `SPF pass`, `DKIM pass`
+   (1024-bit), **`dmarc=none`**; тема давала +0.5 `SUBJ_ALL_CAPS`. В №471 тема переведена
+   в обычный регистр, добавлены `Auto-Submitted` / `X-Auto-Response-Suppress` и футер.
+   После добавления владельцем TXT `_dmarc` (`p=none`) и деплоя: **10/10**, SpamAssassin
+   **-0.2/5**, `dmarc=pass`; в raw-заголовках есть новые заголовки и футер. Если локальный
+   `Resolve-DnsName` показывает NXDOMAIN при уже добавленной записи — это негативный кэш:
+   `Clear-DnsClientCache` либо проверка через `-Server 1.1.1.1` / `ns1.reg.ru`.
 
 ## Порядок переезда
 

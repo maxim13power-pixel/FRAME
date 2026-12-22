@@ -1035,12 +1035,13 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   качества/разрешения), кнопка поворота доступна и для «Как есть», возврат к 0° — исходник.
   В Chrome CDP проверено: 2400×1800 (3,59 МБ) → 90° 4,20 МБ 1800×2400 → 180° → 0°; переключение
   `light → original` сохраняет поворот; >15 МБ отклоняется. Почта: тема «Frame» вместо капса
-  (`SUBJ_ALL_CAPS` +0.5), добавлены `Auto-Submitted`/`X-Auto-Response-Suppress` и футер; диагностика
-  mail-tester до правки: 9.7/10, SpamAssassin 0.3/5, SPF pass, DKIM pass (1024-bit), **dmarc=none**.
-  В DNS `_dmarc.frame-app.ru` отсутствует — владельцу добавить TXT
-  `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`, затем повторить mail-tester. Проверки:
-  tsc be/fe 0, `nest build` OK, `vite build` 18,13 с, Jest 71/723; e2e — старый ESM-блокер.
-  Деплой `2a9ead2` → Amvera be `cab2eff`, fe `fb6d6dc`. **Спам не «починен» до DMARC.**
+  (`SUBJ_ALL_CAPS` +0.5), добавлены `Auto-Submitted`/`X-Auto-Response-Suppress` и футер; до правок
+  mail-tester: 9.7/10, SpamAssassin 0.3/5, SPF pass, DKIM pass (1024-bit), **dmarc=none**. Владелец
+  добавил TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`; локальный
+  `Resolve-DnsName` сначала давал NXDOMAIN из-за негативного кэша (`Clear-DnsClientCache` помог).
+  После деплоя и DMARC повторный mail-tester: **10/10**, `X-Spam-Status: No/-0.2/5.0`, dmarc=pass;
+  заголовки и футер в письме. Проверки: tsc be/fe 0, `nest build` OK, `vite build` 18,13 с,
+  Jest 71/723; e2e — старый ESM-блокер. Деплой `2a9ead2` → Amvera be `cab2eff`, fe `fb6d6dc`.
 - §292 — **тарифы 2/10/20, закрытие обходов, PDF без знака, фото-пресеты и охлаждение (№470, 22.12.2026)**:
   `seed-plans` + миграция `20261222160000_plan_object_limits` обновляют `plans` (Free 2 / Прораб 10 /
   Бригада 20; 150 строк Free — на оба объекта). Квоты теперь по владельцу (первый активный CUSTOMER),
