@@ -40,8 +40,18 @@ describe('EmailService — защита тестовых адресов', () => 
     const service = new EmailService();
     expect(service.isConfigured()).toBe(true);
 
-    const transporter = (service as any).transporter;
-    transporter.sendMail = jest.fn();
+    interface SendMailPayload {
+      from?: string;
+      text?: string;
+      html?: string;
+    }
+    const sendMail = jest.fn<
+      Promise<{ messageId: string }>,
+      [SendMailPayload]
+    >();
+    (
+      service as unknown as { transporter: { sendMail: typeof sendMail } }
+    ).transporter.sendMail = sendMail;
 
     await expect(
       service.sendVerificationCode('user@local.test', '123456'),
@@ -49,11 +59,15 @@ describe('EmailService — защита тестовых адресов', () => 
     await expect(
       service.sendAlertEmail('user@local.test', 'тест', 'текст'),
     ).resolves.toBe(true);
-    expect(transporter.sendMail).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
 
     // А настоящий адрес — отправляется (сервис живой, защита не блокирует всё подряд).
-    transporter.sendMail.mockResolvedValue({ messageId: 'x' });
+    sendMail.mockResolvedValue({ messageId: 'x' });
     await service.sendVerificationCode('support@frame-app.ru', '123456');
-    expect(transporter.sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const payload = sendMail.mock.calls[0][0];
+    expect(payload.from).toBe('FRAME <user>');
+    expect(payload.text).toContain('123456');
+    expect(payload.html).toContain('123456');
   });
 });

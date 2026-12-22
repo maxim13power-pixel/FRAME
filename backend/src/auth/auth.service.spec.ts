@@ -2,7 +2,12 @@
 // ⭐ №210: первые реальные тесты AuthService — подтверждение email (verify).
 // Раньше здесь стоял `it.todo`, из-за чего рассинхрон «код израсходован, а
 // клиент остался на форме» не ловился ни одним тестом.
-import { BadRequestException, ConflictException, HttpException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 
 // ⭐ №210: auth.service импортирует баррель капчи, а тот тянет @nestjs/axios (ESM) —
@@ -19,6 +24,7 @@ const makeService = () => {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 1 }),
       update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
     },
     user: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -364,3 +370,49 @@ describe('AuthService.register', () => {
   });
 });
 
+describe('AuthService — ошибка отправки письма', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('в production сбой SMTP → 503, а не «код отправлен», и код удаляется', async () => {
+    process.env.NODE_ENV = 'production';
+    const { service, prisma, email } = makeService();
+    email.isConfigured.mockReturnValue(true);
+    email.sendVerificationCode.mockResolvedValue(false);
+
+    await expect(
+      service.requestCode({ email: 'marina@frame-app.test' }),
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(prisma.verificationToken.delete).toHaveBeenCalledWith({
+      where: { id: 1 },
+    });
+  });
+
+  it('в production без SMTP → 503 (не обещаем письмо, которого не будет)', async () => {
+    process.env.NODE_ENV = 'production';
+    const { service, email } = makeService();
+    email.isConfigured.mockReturnValue(false);
+
+    await expect(
+      service.requestCode({ email: 'marina@frame-app.test' }),
+    ).rejects.toThrow(/Почта временно недоступна/);
+    expect(email.sendVerificationCode).not.toHaveBeenCalled();
+  });
+
+  it('в production успешная отправка → код не удаляется и devCode не отдаётся', async () => {
+    process.env.NODE_ENV = 'production';
+    const { service, prisma, email } = makeService();
+    email.isConfigured.mockReturnValue(true);
+    email.sendVerificationCode.mockResolvedValue(true);
+
+    const result = await service.requestCode({
+      email: 'marina@frame-app.test',
+    });
+
+    expect(result).toEqual({ message: 'Код отправлен на email' });
+    expect(prisma.verificationToken.delete).not.toHaveBeenCalled();
+  });
+});

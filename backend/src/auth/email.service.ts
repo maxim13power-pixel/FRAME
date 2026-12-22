@@ -17,6 +17,13 @@ export class EmailService {
   private transporter: nodemailer.Transporter;
   private readonly fromEmail: string;
 
+  /** Отображаемое имя в заголовке From; адрес остаётся ровно SMTP_FROM. */
+  private fromHeader(): string {
+    return this.fromEmail.includes('<')
+      ? this.fromEmail
+      : `FRAME <${this.fromEmail}>`;
+  }
+
   constructor() {
     // №209: сначала новые SMTP_*, затем устаревшие BREVO_*
     const host = process.env.SMTP_HOST || process.env.BREVO_SMTP_HOST;
@@ -112,9 +119,18 @@ export class EmailService {
 
     try {
       await this.send({
-        from: this.fromEmail,
+        from: this.fromHeader(),
         to: email,
         subject: 'Восстановление пароля — FRAME',
+        text: [
+          'Восстановление пароля во FRAME',
+          '',
+          'Чтобы установить новый пароль, перейдите по ссылке:',
+          resetLink,
+          '',
+          'Ссылка действительна 1 час.',
+          'Если вы не запрашивали сброс пароля, проигнорируйте это письмо.',
+        ].join('\n'),
         html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #1976d2;">Восстановление пароля</h2>
@@ -150,7 +166,7 @@ export class EmailService {
 
     try {
       await this.send({
-        from: this.fromEmail,
+        from: this.fromHeader(),
         to,
         subject,
         text,
@@ -178,9 +194,17 @@ export class EmailService {
 
     try {
       await this.send({
-        from: this.fromEmail,
+        from: this.fromHeader(),
         to: email,
         subject: 'Код подтверждения — FRAME',
+        text: [
+          'Подтверждение email во FRAME',
+          '',
+          `Ваш код подтверждения: ${code}`,
+          '',
+          'Код действителен 15 минут.',
+          'Если вы не регистрировались в FRAME, проигнорируйте это письмо.',
+        ].join('\n'),
         html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #1976d2;">Подтверждение email</h2>

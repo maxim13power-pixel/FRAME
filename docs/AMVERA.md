@@ -55,6 +55,26 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
 Старые имена `BREVO_SMTP_*` / `BREVO_FROM_EMAIL` поддерживаются как алиас
 (`src/auth/email.service.ts`), но на новых стендах используем `SMTP_*`.
 
+### Почта: проверка доставки и DNS
+
+1. **SMTP-пароль.** Если `npm --prefix backend run mail:check` отвечает
+   `535 ... Invalid user or password`, пароль приложения Яндекса недействителен.
+   Перевыпустить его в Яндекс ID → «Безопасность» → «Пароли приложений», затем обновить
+   `SMTP_PASS` в локальном `backend/.env` **и** в панели Amvera (backend), перезапустить
+   приложение. Обычный пароль аккаунта не подходит.
+2. **DNS домена `frame-app.ru`** (панель reg.ru / Per.py):
+   - MX: `mx.yandex.net` (Яндекс 360);
+   - SPF: TXT `v=spf1 redirect=_spf.yandex.net`;
+   - DKIM: TXT `mail._domainkey` — ключ, выданный Яндексом (сейчас 1024-битный);
+   - **DMARC:** TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:support@frame-app.ru`.
+     На 22.12.2026 записи `_dmarc.frame-app.ru` в DNS нет — это один из факторов
+     попадания писем в спам. После сбора отчётов можно усилить до `p=quarantine`.
+3. **После правок** письмо проверяется реальной регистрацией на `https://frame-app.ru`
+   (не `*@local.test`) и просмотром заголовков: должны быть `spf=pass`, `dkim=pass`,
+   `dmarc=pass`. В логах backend неудачная отправка теперь даёт 503 пользователю и
+   запись `❌ Ошибка отправки кода`; в production письмо без успешной отправки не
+   считается отправленным.
+
 ## Порядок переезда
 
 1. **PostgreSQL**: «Создать БД» → тариф не ниже «Начальный Плюс» → БД `frame_db`,

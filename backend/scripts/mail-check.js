@@ -39,8 +39,17 @@ if (!host || !user || !pass) {
     await transporter.verify();
     console.log(`✅ verify() ok за ${Date.now() - started} мс — логин и TLS приняты`);
   } catch (error) {
-    console.error(`❌ verify() упал за ${Date.now() - started} мс: ${error.message}`);
-    console.error('   Если ошибка про таймаут/сеть — сеть блокирует SMTP (попробуйте с другой сети).');
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`❌ verify() упал за ${Date.now() - started} мс: ${message}`);
+    if (/535|invalid user|authentication failed/i.test(message)) {
+      console.error(
+        '   Пароль приложения Яндекса недействителен: перевыпустите его и обновите SMTP_PASS.',
+      );
+    } else {
+      console.error(
+        '   Если ошибка про таймаут/сеть — сеть блокирует SMTP (попробуйте с другой сети).',
+      );
+    }
     process.exit(1);
   }
 

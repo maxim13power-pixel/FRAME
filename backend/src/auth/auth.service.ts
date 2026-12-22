@@ -2,6 +2,7 @@
 import {
   HttpException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
   BadRequestException,
   ConflictException,
@@ -408,16 +409,50 @@ export class AuthService {
   ): Promise<{ code: string; emailSent: boolean }> {
     const code = this.generateCode();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    await this.prismaService.verificationToken.create({
+    const token = await this.prismaService.verificationToken.create({
       data: { email, code, expiresAt },
     });
-    // ⭐ №399: devCode отдаём, когда письмо реально НЕ ушло — SMTP не настроен, адрес тестовый
-    // (*@local.test) или отправка упала (нет сети/провайдер блокирует). На проде devCode
-    // всё равно отсекается в devCodePayload (NODE_ENV=production).
+    const isProd = process.env.NODE_ENV === 'production';
     const configured = this.emailService.isConfigured();
+    const testRecipient = isTestRecipient(email);
+
+    // Без SMTP или на тестовый адрес письмо не уходит: локально показываем devCode.
+    // В production молчаливое «код отправлен» — тупик: пользователь ждёт письмо, которого нет.
+    if (!configured || testRecipient) {
+      if (isProd) {
+        await this.removeVerificationToken(token.id);
+        if (!configured) {
+          throw new ServiceUnavailableException(
+            'Почта временно недоступна. Попробуйте ещё раз позже или войдите через Яндекс ID.',
+          );
+        }
+        throw new BadRequestException('Укажите настоящий email');
+      }
+      await this.emailService.sendVerificationCode(email, code);
+      return { code, emailSent: false };
+    }
+
     const delivered = await this.emailService.sendVerificationCode(email, code);
-    const emailSent = configured && !isTestRecipient(email) && delivered;
-    return { code, emailSent };
+    if (!delivered) {
+      // Неудачная попытка не должна съедать лимит «3 кода в час».
+      await this.removeVerificationToken(token.id);
+      if (isProd) {
+        throw new ServiceUnavailableException(
+          'Не удалось отправить письмо с кодом. Попробуйте ещё раз через минуту или войдите через Яндекс ID.',
+        );
+      }
+      return { code, emailSent: false };
+    }
+    return { code, emailSent: true };
+  }
+
+  /** Убрать только что созданный код, если письмо не ушло (не тратим лимит запросов). */
+  private async removeVerificationToken(id: number): Promise<void> {
+    try {
+      await this.prismaService.verificationToken.delete({ where: { id } });
+    } catch {
+      // лучшая попытка: ошибка очистки не должна подменять понятную ошибку отправки
+    }
   }
 
   /** ⭐ №206: в dev без SMTP отдаём код в ответе, иначе зарегистрироваться нельзя */

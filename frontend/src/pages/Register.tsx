@@ -414,6 +414,11 @@ const Register: React.FC = () => {
           <Box component="form" noValidate width="100%" onSubmit={handleVerify}>
             <Alert severity="info" sx={{ mb: 2, width: '100%' }}>
               Код отправлен на <b>{email.trim()}</b>
+              {!devCode && (
+                <Typography variant="caption" component="span" sx={{ display: 'block', mt: 0.5 }}>
+                  Письмо не пришло? Проверьте папку «Спам» и при необходимости запросите код повторно.
+                </Typography>
+              )}
             </Alert>
             {devCode && (
               <Alert severity="warning" sx={{ mb: 2, width: '100%' }}>
