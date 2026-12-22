@@ -151,11 +151,14 @@ export class InviteService {
       );
     }
 
-    return this.prisma.inviteToken.findMany({
+    const scope = {
+      objectId,
+      ...(projectId != null ? { projectId } : {}),
+    };
+    const links = await this.prisma.inviteToken.findMany({
       where: {
-        objectId,
+        ...scope,
         isActive: true,
-        ...(projectId != null ? { projectId } : {}),
       },
       include: {
         creator: { select: { id: true, fullName: true } },
@@ -163,6 +166,29 @@ export class InviteService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // ⭐ №468: истёкшие и исчерпанные ссылки больше не «активные». Раньше фильтр был
+    // только по isActive, поэтому мёртвые ссылки висели в списке бесконечно.
+    const now = new Date();
+    const isUsable = (link: (typeof links)[number]) =>
+      (!link.expiresAt || link.expiresAt > now) &&
+      (link.maxUses === null || link.usesCount < link.maxUses);
+    const active = links.filter(isUsable);
+    const staleIds = links
+      .filter((link) => !isUsable(link))
+      .map((link) => link.id);
+
+    // Чистим то, что уже нельзя использовать: истёкшие/исчерпанные и ранее отозванные.
+    if (staleIds.length > 0) {
+      await this.prisma.inviteToken.deleteMany({
+        where: { id: { in: staleIds } },
+      });
+    }
+    await this.prisma.inviteToken.deleteMany({
+      where: { ...scope, isActive: false },
+    });
+
+    return active;
   }
 
   // 3. Отозвать ссылку (деактивировать)
