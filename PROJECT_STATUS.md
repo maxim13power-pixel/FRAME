@@ -7855,6 +7855,14 @@ Firefox поведение не меняется).
    На последующей проверке (ns1.reg.ru): `www` уже снова A `185.147.26.234`, но **TXT www всё ещё
    отсутствует** (TXT-запрос — NODATA). Добавить `TXT www → yandex-verification: 77f7263f7f8e2bb3`,
    чтобы подтверждение не потерялось при перепроверке. `api` остаётся A. `www` пока отдаёт 200, не 301.
+8. **Amvera support 24.12 ~21:39:** для доменов 3 уровня теперь нужно указывать CNAME в зависимости
+   от региона: `edge.msk1.amvera.io` (Москва-1), `edge.mia0.amvera.io` (Майами-0),
+   `edge.waw0.amvera.io` (Варшава-0). Наш регион Москва-1. Проверено: `edge.msk1.amvera.io`
+   резолвится в `185.147.26.234`, Google DoH Status 0. **Нужно переключить:** удалить A `api`,
+   A `www` и TXT `www yandex-verification` (CNAME с ними несовместим; уведомление о подтверждении
+   www может сохраниться, при повторной проверке — HTML-файл), затем создать CNAME
+   `api → edge.msk1.amvera.io` и `www → edge.msk1.amvera.io`; `_amvera.api`/`_amvera.www` TXT
+   и `A @`/MX/почтовые TXT оставить. После проверки DNS — вернуться к вопросу 301.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.
