@@ -1049,8 +1049,13 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   `edge.msk1.amvera.tech` всё ещё Status 3. A — временный обход (штатно Amvera требует CNAME для
   поддоменов): пока цель NXDOMAIN, CNAME не возвращать; после восстановления DNS/ответа поддержки вернуть.
   `_amvera.api`/`_amvera.www` TXT и остальные записи не трогать; www отдельно не подтверждать (Google
-  domain-property + Яндекс-сайт apex покрывают его; корневые verification TXT на месте). Проверки:
-  frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
+  domain-property + Яндекс-сайт apex покрывают его; корневые verification TXT на месте). **Ответ Amvera
+  24.12 ~20:42:** «Технические домены заблокированы регистратором. Привяжите на замену свой домен
+  2 уровня». CNAME-цель может не восстановиться; A-обход `api`/`www` оставляем, нужно уточнить у поддержки
+  допустимость A для поддоменов / новый CNAME-target / какой домен 2 уровня нужен. Не переносить API
+  на отдельный домен без проработки: cookie `SameSite=Lax` same-site `frame-app.ru` станет cross-site,
+  сломаются вход/OAuth/CORS; нужны правки `VITE_API_BASE_URL`, cookie-политики и OAuth callback.
+  Проверки: frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»
   при повороте пересохраняется в JPEG высокого качества (q0.95, при превышении 15 МБ — подбор
