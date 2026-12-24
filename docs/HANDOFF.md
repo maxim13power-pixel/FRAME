@@ -1069,9 +1069,11 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   `api` остаётся A; `www` пока 200, не 301. **Amvera support 24.12 ~21:39:** для 3 уровня нужен CNAME
   по региону: `edge.msk1.amvera.io` (Москва-1), `edge.mia0.amvera.io` (Майами-0), `edge.waw0.amvera.io`
   (Варшава-0). Наш — Москва-1; проверено: `edge.msk1.amvera.io` → `185.147.26.234`, Google DoH Status 0.
-  Переключить: удалить A api/www и TXT www (CNAME с ними несовместим; подтверждение www может сохраниться,
-  при повторной проверке — HTML-файл), создать CNAME api/www → `edge.msk1.amvera.io`; TXT `_amvera.*`,
-  A @, MX и почтовые TXT оставить. После DNS-проверки — снова вопрос 301.
+  **24.12 ~21:45 переключено:** владелец удалил A api/www и TXT www, создал CNAME `api`/`www →
+  edge.msk1.amvera.io`; Google DoH видит CNAME, `frame-app.ru`/`www`/`api/health` — 200. A-обход снят,
+  схема штатная; `_amvera.*`, A @, MX, почтовые TXT, корневые verification TXT сохранены. `www` пока 200,
+  не 301; снова запросить поддержку про 301. Подтверждение www после удаления TXT может сохраниться;
+  при перепроверке — HTML-файл в `frontend/public`.
   Проверки: frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»

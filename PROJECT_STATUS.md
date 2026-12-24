@@ -7858,11 +7858,12 @@ Firefox поведение не меняется).
 8. **Amvera support 24.12 ~21:39:** для доменов 3 уровня теперь нужно указывать CNAME в зависимости
    от региона: `edge.msk1.amvera.io` (Москва-1), `edge.mia0.amvera.io` (Майами-0),
    `edge.waw0.amvera.io` (Варшава-0). Наш регион Москва-1. Проверено: `edge.msk1.amvera.io`
-   резолвится в `185.147.26.234`, Google DoH Status 0. **Нужно переключить:** удалить A `api`,
-   A `www` и TXT `www yandex-verification` (CNAME с ними несовместим; уведомление о подтверждении
-   www может сохраниться, при повторной проверке — HTML-файл), затем создать CNAME
-   `api → edge.msk1.amvera.io` и `www → edge.msk1.amvera.io`; `_amvera.api`/`_amvera.www` TXT
-   и `A @`/MX/почтовые TXT оставить. После проверки DNS — вернуться к вопросу 301.
+   резолвится в `185.147.26.234`, Google DoH Status 0. **24.12 ~21:45 переключено:** владелец удалил
+   A `api`/`www` и TXT `www yandex-verification`, создал CNAME `api`/`www → edge.msk1.amvera.io`.
+   Google DoH отдаёт CNAME на `edge.msk1.amvera.io` для обоих; `frame-app.ru`, `www`, `api/health` — 200.
+   A-обход снят, схема снова штатная; `_amvera.*`, `A @`, MX, почтовые TXT и корневые verification TXT
+   сохранены. `www` пока 200, не 301; после смены CNAME снова запросить у поддержки 301. Подтверждение
+   www после удаления TXT может сохраниться; при перепроверке — HTML-файл в `frontend/public`.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.
