@@ -7795,6 +7795,38 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
+## ⭐ №472 — SEO: CANONICAL ЛЕНДИНГА НА APEX (24.12.2026)
+
+РЕШЕНИЕ ВЛАДЕЛЬЦА:
+- После SEO-аудита основной адрес — **`https://frame-app.ru/` без www**; правку canonical разрешено внести сразу.
+- 301 `www → apex` пока не включаем: сначала согласовать техническое решение — Amvera support vs mini-service / Cloudflare Worker.
+- Уточнения владельца: в GSC нет раздела «Файл robots.txt» (robots проверять через API/заголовки сервера), в Яндекс.Вебмастере вместо «Главного зеркала» — «Настройки индексирования». Признаков блокировки ботов WAF/CrowdSec не обнаружено.
+
+ЧТО СДЕЛАНО:
+1. `frontend/src/landing/useLandingMeta.ts`: добавлен `SITE_ORIGIN = 'https://frame-app.ru'`; canonical теперь
+   устанавливается в `https://frame-app.ru/` вместо `window.location.origin`. На www canonical тоже указывает на apex.
+   Canonical по-прежнему добавляется JS-хуком (не статический), prerender/SSR не делался.
+2. Chrome CDP на проде после деплоя: `frame-app.ru/` → canonical `https://frame-app.ru/`;
+   `www.frame-app.ru/` → canonical `https://frame-app.ru/`; `/terms` → canonical отсутствует, мета главной
+   туда не «протекает».
+3. 301 не включён: `www` по-прежнему отвечает 200, DNS не менялся.
+4. Зафиксированы факты SEO-аудита: apex и www — дубль 200 с одинаковым HTML; `body` SPA пустой без JS;
+   текущие robots/noindex/X-Robots-Tag запретов не содержат; `/terms`, `/privacy` отдают статическую мету
+   главной; неизвестные URL → 200 (SPA-fallback); sitemap без lastmod; статического canonical и prerender нет.
+   В репозитории нет nginx-конфига, `Server: envoy`, `frontend/amvera.yaml` без редиректов. Полный отчёт
+   другого агента `docs/SEO_AUDIT_2026-12-24.md` в этой рабочей копии отсутствует.
+5. В работе остаётся: (а) 301 `www → apex` — запрос в поддержку Amvera / при отсутствии штатного редиректа
+   отдельный мини-сервис (предпочтительно) или Cloudflare Worker; (б) prerender публичных маршрутов и
+   per-route мета; (в) проверки GSC/Вебмастера и переобход после фиксов.
+
+ПРОВЕРКИ:
+- frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.
+- Backend не менялся; Jest 71 сьют / 723 теста из №471 остаются зелёными.
+- Прод: `34c2c1a` → Amvera fe `13172ef`; apex 200, канонические проверки CDP — см. п.2. Новые ассеты:
+  `index-BI_-cf9d.js`, `Landing-C9LUAux5.js`, `Admin-LtOuPNZO.js`, `Materials-EscCkT6e.js`,
+  `photoCompress-CQ-Yf1Le.js` — отдаются с 200. www всё ещё 200 (301 ожидает решения).
+
+
 ## ⭐ №471 — ФОТО: «КАК ЕСТЬ» С ПОВОРОТОМ И ЛИМИТ 15 МБ; ПОЧТА: СПАМ-ДИАГНОСТИКА (22.12.2026)
 
 ЗАПРОС ВЛАДЕЛЬЦА:

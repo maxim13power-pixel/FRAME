@@ -1029,6 +1029,18 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §294 — **SEO: canonical лендинга на apex (№472, 24.12.2026)**:
+  по SEO-аудиту подтверждён дубль apex/www (оба 200 без 301), JS-only HTML SPA, отсутствие canonical в статике,
+  текущих noindex/robots-запретов нет; `/terms` и `/privacy` отдают мету главной. Владелец подтвердил apex
+  как основной адрес и разрешил сразу поправить canonical: в `frontend/src/landing/useLandingMeta.ts`
+  канонический URL теперь `https://frame-app.ru/`, а не `window.location.origin`. Chrome CDP на проде:
+  на apex и www canonical = `https://frame-app.ru/`, на `/terms` canonical отсутствует. Деплой `34c2c1a`
+  → Amvera fe `13172ef`; новые ассеты `index-BI_-cf9d.js`, `Landing-C9LUAux5.js` и др. 200.
+  **301 `www → apex` не включён**: нужно выбрать Amvera support / мини-сервис / Cloudflare Worker.
+  Prerender публичных маршрутов и per-route мета — следующий этап. WAF/CrowdSec-блокировок не обнаружено;
+  GSC не имеет раздела «Файл robots.txt» (проверять через API/заголовки), в Вебмастере вместо «Главного
+  зеркала» — «Настройки индексирования». Полный `docs/SEO_AUDIT_2026-12-24.md` в этой рабочей копии
+  отсутствует. Проверки: frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»
   при повороте пересохраняется в JPEG высокого качества (q0.95, при превышении 15 МБ — подбор
