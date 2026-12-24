@@ -7852,7 +7852,9 @@ Firefox поведение не меняется).
    Но к 21:33 в authoritative DNS `www` снова CNAME → `edge.msk1.amvera.tech`, а TXT www исчез;
    `edge` всё ещё Google DoH Status 3, сайт держится на кэше (TTL ~4 с) и может снова отвалиться.
    **Нужно вернуть A www + TXT www, как на скриншоте, и не возвращать CNAME пока edge не резолвится.**
-   `api` остаётся A. `www` пока отдаёт 200, не 301.
+   На последующей проверке (ns1.reg.ru): `www` уже снова A `185.147.26.234`, но **TXT www всё ещё
+   отсутствует** (TXT-запрос — NODATA). Добавить `TXT www → yandex-verification: 77f7263f7f8e2bb3`,
+   чтобы подтверждение не потерялось при перепроверке. `api` остаётся A. `www` пока отдаёт 200, не 301.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.

@@ -1064,7 +1064,9 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   подтверждён в GSC и Яндекс.Вебмастере (GSC live-test: URL доступен Google, страницу можно
   проиндексировать). Но затем `www` снова стал CNAME на `edge.msk1.amvera.tech`, TXT www исчез;
   `edge` всё ещё NXDOMAIN, сайт держится на кэше TTL ~4 с и может отвалиться. **Вернуть A www + TXT www;
-  CNAME не возвращать до восстановления edge.** `api` остаётся A; `www` пока 200, не 301.
+  CNAME не возвращать до восстановления edge.** На последующей проверке A www уже возвращён, но
+  **TXT www всё ещё отсутствует** — добавить `TXT www → yandex-verification: 77f7263f7f8e2bb3`.
+  `api` остаётся A; `www` пока 200, не 301.
   Проверки: frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»
