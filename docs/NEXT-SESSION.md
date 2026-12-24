@@ -72,6 +72,10 @@
 >   «Настройки индексирования». Полный `docs/SEO_AUDIT_2026-12-24.md` в этой рабочей копии отсутствует.
 >   Текущие бандлы: `index-BI_-cf9d.js`, `Landing-C9LUAux5.js`, `Admin-LtOuPNZO.js`,
 >   `Materials-EscCkT6e.js`, `photoCompress-CQ-Yf1Le.js`.
+>   **DNS www (24.12 ~19:00):** CNAME на `edge.msk1.amvera.tech` корректен, A 185.147.26.234, HTTPS 200.
+>   Google DoH по A/AAAA для www отдаёт Status 3 NXDOMAIN после CNAME (прямой edge A — Status 0),
+>   Quad9 тоже иногда NXDOMAIN; локально/8.8.8.8/1.1.1.1 — A. Похоже на негативный кэш (CNAME TTL 3600):
+>   не менять CNAME, ждать TTL и повторить GSC. Это объясняет «DNS: неизвестный хост» для www.
 >
 > **Проверки на 22–24.12:** backend `tsc --noEmit` 0, frontend `tsc --noEmit` + `tsc -b --force` 0,
 > `nest build` OK, **Jest 71 сьют / 723 теста**, `vite build` 18,13 с. Локальный `node dist/main`
