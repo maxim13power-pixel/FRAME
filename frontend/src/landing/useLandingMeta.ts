@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { META } from './content';
 
+// №472 (SEO): канонический хост — apex. www пока отдаёт 200 (редирект 301
+// настраивается отдельно), поэтому canonical на www обязан указывать на apex.
+const SITE_ORIGIN = 'https://frame-app.ru';
+
 // Landing — ленивый публичный маршрут, а index.html общий для всего SPA.
 // Поэтому title/description/lang ставим только на время показа лендинга
 // и возвращаем прежние значения при уходе на /login, /register и в приложение.
@@ -29,7 +33,7 @@ export function useLandingMeta(): void {
       canonical.setAttribute('rel', 'canonical');
       document.head.appendChild(canonical);
     }
-    canonical.setAttribute('href', `${window.location.origin}/`);
+    canonical.setAttribute('href', `${SITE_ORIGIN}/`);
 
     document.title = META.title;
     document.documentElement.lang = 'ru';
