@@ -1040,11 +1040,15 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   Prerender публичных маршрутов и per-route мета — следующий этап. WAF/CrowdSec-блокировок не обнаружено;
   GSC не имеет раздела «Файл robots.txt» (проверять через API/заголовки), в Вебмастере вместо «Главного
   зеркала» — «Настройки индексирования». Полный `docs/SEO_AUDIT_2026-12-24.md` в этой рабочей копии
-  отсутствует. **DNS www (24.12 ~19:00):** CNAME на edge.msk1.amvera.tech корректен (A 185.147.26.234,
-  HTTPS 200), но Google DoH по A/AAAA для www отдаёт Status 3 NXDOMAIN после CNAME, Quad9 иногда тоже;
-  локально/8.8.8.8/1.1.1.1 — A. Похоже на негативный кэш резолверов (CNAME TTL 3600): CNAME не менять,
-  ждать TTL и повторить GSC; это объясняет «DNS: неизвестный хост» для www. Проверки: frontend tsc 0,
-  `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
+  отсутствует. **Инцидент DNS Amvera (24.12 ~19:45):** CNAME `www`/`api` на `edge.msk1.amvera.tech`
+  корректен, но сама CNAME-цель не резолвится у Google DoH, Cloudflare DoH, локального резолвера
+  и 9.9.9.9 (NXDOMAIN); `edge.msk0.amvera.tech` у Google DoH тоже NXDOMAIN. `frame-app.ru` (прямой A)
+  и `get.tech` резолвятся; `curl --resolve` на 185.147.26.234 для `api/health` и `www` даёт 200. Это
+  вышестоящая DNS-проблема Amvera, затрагивающая и API; НЕ менять CNAME/TXT, не удалять www ради
+  верификации. Возможный временный обход — A `api` и `www` на 185.147.26.234 после согласования с Amvera.
+  Отдельно `www` в GSC/Вебмастере подтверждать не нужно: Google domain-property и Яндекс-сайт apex
+  покрывают его; корневые verification TXT на месте. Проверки: frontend tsc 0, `tsc -b --force` 0,
+  `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»
   при повороте пересохраняется в JPEG высокого качества (q0.95, при превышении 15 МБ — подбор

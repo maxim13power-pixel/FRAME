@@ -7818,13 +7818,17 @@ Firefox поведение не меняется).
 5. В работе остаётся: (а) 301 `www → apex` — запрос в поддержку Amvera / при отсутствии штатного редиректа
    отдельный мини-сервис (предпочтительно) или Cloudflare Worker; (б) prerender публичных маршрутов и
    per-route мета; (в) проверки GSC/Вебмастера и переобход после фиксов.
-6. **Диагностика DNS www (24.12 ~19:00):** CNAME `www → edge.msk1.amvera.tech` корректен, цель
-   резолвится в 185.147.26.234, HTTPS отдаёт 200. Но Google DoH по A/AAAA для `www` возвращает
-   Status 3 (NXDOMAIN) после CNAME, хотя прямой запрос A для `edge.msk1.amvera.tech` — Status 0 с A;
-   Quad9 на одном из запросов тоже дал NXDOMAIN, а локальный резолвер, 8.8.8.8 и 1.1.1.1 — A.
-   Похоже на негативный кэш части резолверов (CNAME TTL 3600). CNAME не менять, ждать TTL и повторить
-   проверку в GSC; это также объясняет «DNS: неизвестный хост» для www. GSC-скриншоты и доступы
-   владельцем ещё не присланы.
+6. **Инцидент DNS Amvera (24.12 ~19:45):** CNAME `www → edge.msk1.amvera.tech` и `api → edge.msk1.amvera.tech`
+   в Per.py корректны, но цель `edge.msk1.amvera.tech` перестала резолвиться у части резолверов:
+   Google DoH и Cloudflare DoH по A отдают Status 3/NXDOMAIN, локальный резолвер и 9.9.9.9 тоже
+   NXDOMAIN; `edge.msk0.amvera.tech` у Google DoH также NXDOMAIN. При этом `frame-app.ru` (прямой A)
+   и `get.tech` резолвятся; прямой `curl --resolve` на 185.147.26.234 для `api.frame-app.ru/health`
+   и `www.frame-app.ru/` отдаёт 200. Значит, это не запись `www` и не наша зона, а вышестоящая
+   DNS-проблема Amvera (CNAME-цель), затрагивающая и `api.frame-app.ru`. 301 и проверки www
+   заблокированы до восстановления DNS; CNAME/TXT не менять. Возможный временный обход — A `api` и
+   `www` на 185.147.26.234 после согласования с Amvera. Проверки `www` отдельно в GSC/Вебмастере не
+   нужны: для Google достаточно domain-property `frame-app.ru`, для Яндекса — сайта `https://frame-app.ru/`;
+   корневые `google-site-verification` и `yandex-verification` TXT на месте.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.
