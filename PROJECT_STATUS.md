@@ -7824,11 +7824,14 @@ Firefox поведение не меняется).
    NXDOMAIN; `edge.msk0.amvera.tech` у Google DoH также NXDOMAIN. При этом `frame-app.ru` (прямой A)
    и `get.tech` резолвятся; прямой `curl --resolve` на 185.147.26.234 для `api.frame-app.ru/health`
    и `www.frame-app.ru/` отдаёт 200. Значит, это не запись `www` и не наша зона, а вышестоящая
-   DNS-проблема Amvera (CNAME-цель), затрагивающая и `api.frame-app.ru`. 301 и проверки www
-   заблокированы до восстановления DNS; CNAME/TXT не менять. Возможный временный обход — A `api` и
-   `www` на 185.147.26.234 после согласования с Amvera. Проверки `www` отдельно в GSC/Вебмастере не
-   нужны: для Google достаточно domain-property `frame-app.ru`, для Яндекса — сайта `https://frame-app.ru/`;
-   корневые `google-site-verification` и `yandex-verification` TXT на месте.
+   DNS-проблема Amvera (CNAME-цель), затрагивающая и `api.frame-app.ru`. **24.12 ~20:10 владелец
+   заменил CNAME `api`/`www` на A `185.147.26.234`; сайт и API снова открываются.** Google DoH для
+   `api`/`www` теперь Status 0 с A, а `edge.msk1.amvera.tech` всё ещё Status 3. A — временный обход
+   (штатно Amvera требует для поддоменов CNAME): не возвращать CNAME, пока цель NXDOMAIN; после
+   восстановления DNS и ответа поддержки вернуть CNAME. `_amvera.api`/`_amvera.www` TXT и остальные
+   записи не трогать. 301 и проверки www заблокированы до восстановления DNS. Проверки `www` отдельно
+   в GSC/Вебмастере не нужны: для Google достаточно domain-property `frame-app.ru`, для Яндекса —
+   сайта `https://frame-app.ru/`; корневые `google-site-verification` и `yandex-verification` TXT на месте.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.

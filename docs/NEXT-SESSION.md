@@ -76,9 +76,11 @@
 >   но цель не резолвится у Google DoH, Cloudflare DoH, локального резолвера и 9.9.9.9 (NXDOMAIN);
 >   `edge.msk0.amvera.tech` у Google DoH тоже NXDOMAIN. `frame-app.ru` (прямой A) и `get.tech`
 >   резолвятся; `curl --resolve` на 185.147.26.234 для `api/health` и `www` даёт 200. Это вышестоящая
->   DNS-проблема Amvera, затрагивает и API. НЕ удалять CNAME/TXT и не подтверждать www отдельно:
->   Google domain-property + Яндекс-сайт apex покрывают его; корневые verification TXT на месте.
->   Возможный временный обход — A `api` и `www` на 185.147.26.234 после согласования с Amvera;
+>   DNS-проблема Amvera, затрагивает и API. **24.12 ~20:10 владелец заменил CNAME `api`/`www` на A
+>   185.147.26.234; сайт и API снова открываются**; Google DoH для них Status 0, edge всё ещё Status 3.
+>   A — временный обход (штатно Amvera требует CNAME): пока цель NXDOMAIN, CNAME не возвращать; после
+>   восстановления target/ответа поддержки вернуть CNAME. `_amvera.api`/`_amvera.www` TXT не трогать;
+>   www отдельно не подтверждать (Google domain-property + Яндекс-сайт apex; корневые TXT на месте).
 >   301 ждёт восстановления DNS.
 >
 > **Проверки на 22–24.12:** backend `tsc --noEmit` 0, frontend `tsc --noEmit` + `tsc -b --force` 0,
@@ -115,10 +117,13 @@
 > 4. Глазами на устройствах: чип тарифа, «Лимиты тарифов» в `/admin` (фото + объём), тумблер подсказок,
 >    диалог оплаты, поворот «Как есть», «Активные ссылки» после истечения, пресеты фото
 >    «Сильно/Слабо/Как есть» и лимит 15 МБ, отсчёт Excel после выгрузки, лендинг с «2 объекта».
-> 5. **SEO / инцидент Amvera:** срочно сообщить в поддержку Amvera, что `edge.msk1.amvera.tech` и
+> 5. **SEO / инцидент Amvera:** поддержка уведомлена, ждём ответ. `edge.msk1.amvera.tech` и
 >    `edge.msk0.amvera.tech` отдают NXDOMAIN через Google/Cloudflare DoH, локальный резолвер и 9.9.9.9;
->    это ломает `api.frame-app.ru` и `www.frame-app.ru` (оба CNAME), тогда как apex A работает.
->    Не удалять CNAME/TXT; временный обход — A `api` и `www` на 185.147.26.234 после согласования.
+>    это ломало `api.frame-app.ru` и `www.frame-app.ru` (оба CNAME), тогда как apex A работает.
+>    **24.12 ~20:10 владелец временно заменил CNAME `api`/`www` на A `185.147.26.234` — сайт и API
+>    снова работают**; Google DoH для api/www Status 0, edge всё ещё Status 3. Пока target NXDOMAIN,
+>    CNAME НЕ возвращать; после восстановления DNS/ответа поддержки вернуть CNAME по штатной схеме.
+>    `_amvera.api`/`_amvera.www` TXT и остальные записи не трогать.
 >    Прислать GSC/Яндекс.Вебмастер-скрины «Проверки URL», «Страниц»/исключений, «Настроек
 >    индексирования» и проверки ответа сервера. **www отдельно не подтверждать**: нужны Google
 >    domain-property `frame-app.ru` и Яндекс-сайт `https://frame-app.ru/` (корневые verification TXT

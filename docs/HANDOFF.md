@@ -1044,11 +1044,13 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   корректен, но сама CNAME-цель не резолвится у Google DoH, Cloudflare DoH, локального резолвера
   и 9.9.9.9 (NXDOMAIN); `edge.msk0.amvera.tech` у Google DoH тоже NXDOMAIN. `frame-app.ru` (прямой A)
   и `get.tech` резолвятся; `curl --resolve` на 185.147.26.234 для `api/health` и `www` даёт 200. Это
-  вышестоящая DNS-проблема Amvera, затрагивающая и API; НЕ менять CNAME/TXT, не удалять www ради
-  верификации. Возможный временный обход — A `api` и `www` на 185.147.26.234 после согласования с Amvera.
-  Отдельно `www` в GSC/Вебмастере подтверждать не нужно: Google domain-property и Яндекс-сайт apex
-  покрывают его; корневые verification TXT на месте. Проверки: frontend tsc 0, `tsc -b --force` 0,
-  `vite build` 24,29 с, eslint файла 0.
+  вышестоящая DNS-проблема Amvera, затрагивающая и API. **24.12 ~20:10 владелец заменил CNAME `api`/`www`
+  на A `185.147.26.234`; сайт и API снова открываются.** Google DoH для api/www — Status 0 с A, а
+  `edge.msk1.amvera.tech` всё ещё Status 3. A — временный обход (штатно Amvera требует CNAME для
+  поддоменов): пока цель NXDOMAIN, CNAME не возвращать; после восстановления DNS/ответа поддержки вернуть.
+  `_amvera.api`/`_amvera.www` TXT и остальные записи не трогать; www отдельно не подтверждать (Google
+  domain-property + Яндекс-сайт apex покрывают его; корневые verification TXT на месте). Проверки:
+  frontend tsc 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint файла 0.
 - §293 — **фото: «Как есть» с поворотом и лимит 15 МБ; почта: спам-диагностика (№471, 22.12.2026)**:
   `PHOTO_MAX_UPLOAD_BYTES` и серверный `PHOTO_MAX_BYTES` — **15 МБ** (исходник 20 МБ); «Как есть»
   при повороте пересохраняется в JPEG высокого качества (q0.95, при превышении 15 МБ — подбор
