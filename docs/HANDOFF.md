@@ -1029,6 +1029,16 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   новая → 200, logout с чужим Origin → 403, с разрешённым → 201 и cookie сброшена.
   Jest 57/602, `tsc` 0, тестовый пользователь удалён. Осталось: браузерный сценарий глазами
   (F5 сохраняет сессию, «Выйти» разлогинивает, в localStorage нет `token`).
+- §295 — **301 `www → apex` через Node-сервер (№472, 25.12.2026)**:
+  `frontend` переведён со статики на Node; добавлен `frontend/server.mjs` (без зависимостей) и
+  `frontend/amvera.yaml` (npm toolchain, `npm run build`, `node server.mjs`, containerPort 3000/servicePort 80).
+  Сервер раздаёт `dist/`, SPA-fallback, MIME, ETag/Last-Modified, Cache-Control (assets immutable,
+  index no-cache), HEAD, 404 для отсутствующих ассетов, исключение `/.well-known/acme-challenge/*`,
+  защиту от path traversal/битого URL; 301 только для `Host=www.frame-app.ru` с сохранением path/query,
+  внутренние хосты не редиректятся. Локально проверены 301, статика, ACME, 404. Прод: код `a5fbe2b`
+  → Amvera fe `645e425`; пересборка ~15 с с 503, затем `www` 301→apex (в т.ч. `/terms?a=1`, `/robots.txt`),
+  apex `/terms`/robots/sitemap/static — 200, missing asset/ACME — 404, API health — 200. **Откат:**
+  `git revert a5fbe2b` + деплой fe; стабильная точка до Node — `e211ea2`. Prerender — следующий SEO-этап.
 - §294 — **SEO: canonical лендинга на apex (№472, 24.12.2026)**:
   по SEO-аудиту подтверждён дубль apex/www (оба 200 без 301), JS-only HTML SPA, отсутствие canonical в статике,
   текущих noindex/robots-запретов нет; `/terms` и `/privacy` отдают мету главной. Владелец подтвердил apex

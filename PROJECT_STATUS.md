@@ -7795,7 +7795,7 @@ Firefox поведение не меняется).
 НЕ ПРОВЕРЕНО: вид на устройстве после успешного деплоя (ожидание — рамки не видно вообще).
 
 
-## ⭐ №472 — SEO: CANONICAL ЛЕНДИНГА НА APEX (24.12.2026)
+## ⭐ №472 — SEO: CANONICAL НА APEX И 301 ЧЕРЕЗ NODE-СЕРВЕР (24–25.12.2026)
 
 РЕШЕНИЕ ВЛАДЕЛЬЦА:
 - После SEO-аудита основной адрес — **`https://frame-app.ru/` без www**; правку canonical разрешено внести сразу.
@@ -7864,6 +7864,18 @@ Firefox поведение не меняется).
    A-обход снят, схема снова штатная; `_amvera.*`, `A @`, MX, почтовые TXT и корневые verification TXT
    сохранены. `www` пока 200, не 301; после смены CNAME снова запросить у поддержки 301. Подтверждение
    www после удаления TXT может сохраниться; при перепроверке — HTML-файл в `frontend/public`.
+9. **25.12 — Node-сервер и 301 `www → apex`:** `frontend/server.mjs` (без зависимостей) раздаёт `dist/`,
+   делает SPA-fallback, MIME, ETag/Last-Modified, `Cache-Control` (assets immutable, index no-cache), HEAD,
+   404 для отсутствующих ассетов, исключение `/.well-known/acme-challenge/*`, защиту от path traversal и
+   битого URL. 301 — только при `Host=www.frame-app.ru`, с сохранением path/query; внутренние хосты не
+   редиректятся. `frontend/amvera.yaml` переведён со статики на Node (npm toolchain, `npm run build`,
+   `node server.mjs`, `containerPort: 3000`, `servicePort: 80`). Домены/SSL сохранились (подтверждено
+   Amvera). Локально проверено: 301 на `/`, `/terms?a=1`, `/robots.txt`; apex/статика/ACME/404.
+   **Прод:** код `a5fbe2b` → Amvera fe `645e425`; во время пересборки ~15 с был 503 (20:38:29–20:38:45),
+   затем: `www` → 301 `location: https://frame-app.ru/...` (включая `/terms?a=1`), apex/`terms`/robots/
+   sitemap/assets — 200, missing asset — 404, ACME — 404, `api/health` — 200. **Откат:** `git revert a5fbe2b`
+   + деплой fe вернёт статическую `amvera.yaml` и уберёт `server.mjs`; предыдущая стабильная точка —
+   `e211ea2` (CNAME+canonical, без Node). 301 теперь работает; prerender остаётся следующим SEO-этапом.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.

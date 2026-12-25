@@ -5,7 +5,7 @@
 ## Архитектура
 
 ```
-                 ┌── frame-app.ru        (проект Amvera «frontend», окружение node/browser, nginx+SPA)
+                 ┌── frame-app.ru        (проект Amvera «frontend», node/npm, server.mjs: dist + 301 www→apex)
 Пользователь ────┤
                  └── api.frame-app.ru    (проект Amvera «backend»,  окружение node/npm, NestJS :3000)
                                                 │  внутренняя сеть Amvera (run-<be>, без шифрования)
@@ -24,7 +24,11 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
 
 Конфиги: `backend/amvera.yaml` (node/npm: `prisma generate && npm run build`, запуск
 `prisma migrate deploy && node dist/main`, `containerPort: 3000`), `frontend/amvera.yaml`
-(node/browser: `npm install && npm run build`, артефакты `dist/*` → `/`).
+(node/npm: `npm run build`, запуск `node server.mjs`, `containerPort: 3000` / `servicePort: 80`).
+С 25.12.2026 фронт — Node-приложение: `frontend/server.mjs` раздаёт `dist/` и делает 301
+`www.frame-app.ru → https://frame-app.ru`; откат — вернуть статическую конфигурацию (коммит `a5fbe2b`).
+Поддомены `api`/`www` используют CNAME Amvera нового поколения `edge.msk1.amvera.io` (Москва-1)
+и TXT `_amvera.api`/`_amvera.www`; старый `edge.msk1.amvera.tech` заблокирован reg.ru.
 
 > ⚠️ Amvera: «На этапе сборки переменные окружения не доступны». Поэтому все `VITE_*`
 > живут в `frontend/.env.production` (закоммичен), а не в панели. Секретов там нет —

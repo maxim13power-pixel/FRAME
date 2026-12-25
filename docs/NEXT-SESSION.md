@@ -1,9 +1,10 @@
 # Передача в новую сессию (после №472)
 
-> ## 🚦 СТАРТ НОВОГО ЧАТА — прочитать это первым (состояние на 24.12.2026, после №472)
+> ## 🚦 СТАРТ НОВОГО ЧАТА — прочитать это первым (состояние на 25.12.2026, после №472)
 >
-> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `34c2c1a`
-> (№472: SEO/canonical), поверх него docs-коммит передачи (см. `git log -1`); дерево чистое
+> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `a5fbe2b`
+> (№472: SEO/Node-сервер/301), перед ним `34c2c1a` (canonical); поверх docs-коммит передачи
+> (см. `git log -1`); дерево чистое
 > (неотслеживаемые `design/frame-app`, `design/frame-desktop`, `design/frame-web` — макеты
 > дизайн-студии, НЕ трогать и НЕ коммитить). `origin/main` синхронизирован.
 >
@@ -64,8 +65,13 @@
 >   `Materials-9tiQSxr6.js`, `photoCompress-mepivkBY.js`.
 > - №472 SEO/canonical (24.12): владелец подтвердил apex `https://frame-app.ru/` как основной адрес.
 >   В `frontend/src/landing/useLandingMeta.ts` canonical фиксирован на apex (было `window.location.origin`);
->   на www теперь canonical тоже apex. **301 `www → apex` пока не включён** — нужно согласовать Amvera
->   support / мини-сервис / Cloudflare Worker. Prerender публичных маршрутов и per-route мета — следующий этап.
+>   на www теперь canonical тоже apex. Prerender публичных маршрутов и per-route мета — следующий этап.
+> - №472 SEO/301 (25.12): `frontend` переведён на Node (`frontend/server.mjs`, `frontend/amvera.yaml`):
+>   SPA-статика + **301 `www.frame-app.ru → https://frame-app.ru`** с сохранением path/query; ACME-путь
+>   не редиректится, внутренние хосты не трогаются. Код `a5fbe2b` → Amvera fe `645e425`; во время
+>   пересборки ~15 с был 503, затем прод: `www/terms?a=1` → 301 на apex, apex/`terms`/robots/sitemap/
+>   assets — 200, missing asset/ACME — 404, `api/health` — 200. **Откат:** `git revert a5fbe2b` + деплой fe
+>   (вернёт статическую `amvera.yaml`, уберёт `server.mjs`); предыдущая стабильная точка — `e211ea2`.
 >   Публично подтверждены: apex/www — дубль 200 без редиректа, JS-only HTML, текущих robots/noindex-запретов
 >   нет, `/terms` и `/privacy` отдают мету главной; WAF/CrowdSec-блокировок не обнаружено. В GSC нет
 >   раздела «Файл robots.txt» (проверять API/заголовки), в Вебмастере вместо «Главного зеркала» —
@@ -115,13 +121,17 @@
 > Почта: mail-tester 10/10, `dmarc=pass`, `X-Spam-Status: No/-0.2/5.0`; локальный NXDOMAIN был
 > негативным кэшем — помог `Clear-DnsClientCache`.
 > №472: frontend `tsc --noEmit` + `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0;
-> Chrome CDP: apex canonical `https://frame-app.ru/`, www canonical `https://frame-app.ru/`, `/terms`
+> Chrome CDP (до 301): apex canonical `https://frame-app.ru/`, www canonical `https://frame-app.ru/`, `/terms`
 > canonical отсутствует; новые ассеты (`index-BI_-cf9d.js`, `Landing-C9LUAux5.js` и др.) — 200.
+> №472 (25.12): `npm run build` OK, eslint `server.mjs` 0; локально проверены 301 `/`, `/terms?a=1`,
+> `/robots.txt`, apex/статика/ACME/404/path traversal; прод fe `645e425`: `www` 301→apex (path/query),
+> apex/`terms`/robots/sitemap/assets 200, missing asset/ACME 404, `api/health` 200; пересборка ~15 с 503.
+> Откат Node-деплоя: `git revert a5fbe2b` + деплой fe → статическая `amvera.yaml` без `server.mjs`.
 > eslint изменённых фронт-файлов и новых backend-файлов — 0 ошибок; в старых
 > `auth.service*.ts`/`email.service.ts`/`photos.service.ts` и backend-контроллерах остаются
 > baseline замечания no-unsafe/format, не из этих правок.
-> Деплой: `34c2c1a` → Amvera fe `13172ef`; backend с №471 `cab2eff` (код `2a9ead2`; перед ним №470:
-> `2e920f0`+`0c160b3` → be `bcf9867`, fe `e49ce16`).
+> Деплой: `a5fbe2b` → Amvera fe `645e425`; backend с №471 `cab2eff` (код `2a9ead2`; перед ним №470:
+> `2e920f0`+`0c160b3` → be `bcf9867`, fe `e49ce16`; ранее fe `13172ef` — canonical).
 >
 > **Ждёт владельца (сделать руками):**
 > 1. **SMTP:** пароль приложения заменён владельцем; письма уходят. При сбое — `npm --prefix backend run mail:check`
@@ -139,20 +149,17 @@
 > 4. Глазами на устройствах: чип тарифа, «Лимиты тарифов» в `/admin` (фото + объём), тумблер подсказок,
 >    диалог оплаты, поворот «Как есть», «Активные ссылки» после истечения, пресеты фото
 >    «Сильно/Слабо/Как есть» и лимит 15 МБ, отсчёт Excel после выгрузки, лендинг с «2 объекта».
-> 5. **SEO / инцидент Amvera (новый CNAME-target):** поддержка 24.12 ~21:39 дала для доменов 3 уровня
->    региональные CNAME: `edge.msk1.amvera.io` (Москва-1), `edge.mia0.amvera.io` (Майами-0),
->    `edge.waw0.amvera.io` (Варшава-0). Наш регион Москва-1; `edge.msk1.amvera.io` резолвится в
->    `185.147.26.234`, Google DoH Status 0. **24.12 ~21:45 переключено:** владелец удалил A `api`/`www`
->    и TXT `www`, создал CNAME `api`/`www → edge.msk1.amvera.io`; Google DoH видит CNAME, сайт и API — 200.
->    Схема снова штатная; `_amvera.*`, A @, MX и почтовые TXT не трогать. **Следующее:** спросить Amvera,
->    можно ли настроить 301 `www → apex`; canonical уже на apex (№472). `www` ранее подтверждён (A+TXT);
->    если после удаления TXT Яндекс потребует перепроверку — загрузить HTML-файл в `frontend/public`.
+> 5. **SEO:** `api`/`www` на CNAME `edge.msk1.amvera.io`; `www` 301 → apex работает через Node-сервер
+>    (код `a5fbe2b`, fe `645e425`). `www` ранее подтверждён; TXT www удалён ради CNAME, при перепроверке
+>    может понадобиться HTML-файл в `frontend/public`. В GSC/Вебмастере проверить, что `www` виден как
+>    переадресация, и запросить переобход apex/terms/privacy.
 > 6. **Юридика (план изменён 24.12):** владелец открывает ИП на маму по АУСН через Т-Банк; СБ на себя
 >    не разрешили. Реквизиты будут через пару дней → затем `[УКАЗАТЬ]` в Terms/Privacy/оферту.
 >    ООО «КОНСУЛ» на 24.12 — не финальное юрлицо.
 >
-> **Продолжение №472 — SEO:** 301 `www → apex` (выбрать Amvera support / мини-сервис / Cloudflare Worker)
-> и prerender публичных маршрутов с per-route мета; затем проверки GSC/Вебмастера и переобход.
+> **Продолжение №472 — SEO:** prerender публичных маршрутов с per-route мета; затем проверки
+> GSC/Вебмастера и переобход. 301 уже работает; техническая точка отката — `git revert a5fbe2b` +
+> деплой fe (стабильная статика `e211ea2`).
 > **Следующая новая задача — №473:** оферта и документы: вычистить `[УКАЗАТЬ]` в `Terms.tsx`/`Privacy.tsx`,
 > ссылка «Условия оплаты/оферта» в диалоге оплаты и в футере лендинга, чекбокс согласия при оплате
 > (реквизиты — когда владелец даст). Затем: **№474** 54-ФЗ и сверка оплат (статус чека, реестр
