@@ -1039,6 +1039,11 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   → Amvera fe `645e425`; пересборка ~15 с с 503, затем `www` 301→apex (в т.ч. `/terms?a=1`, `/robots.txt`),
   apex `/terms`/robots/sitemap/static — 200, missing asset/ACME — 404, API health — 200. **Откат:**
   `git revert a5fbe2b` + деплой fe; стабильная точка до Node — `e211ea2`. Prerender — следующий SEO-этап.
+  **API noindex (25.12):** `backend/src/common/seo/api-seo.middleware.ts` — `X-Robots-Tag: noindex, nofollow`
+  на всех ответах API и `/robots.txt` с `Disallow: /`; подключён в `main.ts`. 3 теста, Jest 72/726,
+  backend tsc/build OK; деплой `7212090` → be `ba3d624`. Проверено: `/robots.txt` 200 text/plain,
+  `/health` 200 + `x-robots-tag`. Prerender не начат; **не добавлять статический canonical в общий
+  `index.html` до отдельных prerender-HTML**: он протечёт на Terms/Privacy/Login/Register и др.
 - §294 — **SEO: canonical лендинга на apex (№472, 24.12.2026)**:
   по SEO-аудиту подтверждён дубль apex/www (оба 200 без 301), JS-only HTML SPA, отсутствие canonical в статике,
   текущих noindex/robots-запретов нет; `/terms` и `/privacy` отдают мету главной. Владелец подтвердил apex

@@ -7876,6 +7876,21 @@ Firefox поведение не меняется).
    sitemap/assets — 200, missing asset — 404, ACME — 404, `api/health` — 200. **Откат:** `git revert a5fbe2b`
    + деплой fe вернёт статическую `amvera.yaml` и уберёт `server.mjs`; предыдущая стабильная точка —
    `e211ea2` (CNAME+canonical, без Node). 301 теперь работает; prerender остаётся следующим SEO-этапом.
+10. **25.12 — API noindex:** `backend/src/common/seo/api-seo.middleware.ts` ставит
+    `X-Robots-Tag: noindex, nofollow` на все ответы API и отдаёт `GET /robots.txt` как
+    `text/plain` с `User-agent: * / Disallow: /` без Nest-роутинга; подключён в `main.ts`.
+    Тесты: 3 новых, backend tsc 0, `nest build` OK, **Jest 72 сьюта / 726 тестов**, eslint новых
+    файлов 0. Деплой `7212090` → Amvera be `ba3d624`; проверено: `/robots.txt` 200 с запретом,
+    `/health` 200 с `x-robots-tag: noindex, nofollow`; apex/www→301/api не сломаны.
+11. **SEO-аудит 25.12 (план другого агента):** в `frontend/index.html` уже есть title/description/
+    OG/Twitter/lang, но нет canonical; `useLandingMeta` ставит canonical на apex; Terms/Privacy пока
+    без собственных title/description/canonical и h1 (там variant=h5). `AuthContext` вызывает
+    `/auth/me`, 401 проглатывается и лендинг не блокирует; `/billing/plans` публичный 200. Sitemap:
+    3 URL, без lastmod; robots корректны. **Опасно делать шаг 2 плана до prerender:** статический
+    canonical в общем `index.html` протечёт на `/terms`, `/privacy`, `/login`, `/register` и др.
+    Правильный порядок: сначала prerender отдельных HTML для `/`, `/terms`, `/privacy` + отдельный
+    `app.html` c noindex для SPA-fallback, затем canonical/JSON-LD/per-route мета. Следующий шаг —
+    prerender; 401-фикс не требуется.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.

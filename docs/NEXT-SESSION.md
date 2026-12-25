@@ -2,9 +2,9 @@
 
 > ## 🚦 СТАРТ НОВОГО ЧАТА — прочитать это первым (состояние на 25.12.2026, после №472)
 >
-> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `a5fbe2b`
-> (№472: SEO/Node-сервер/301), перед ним `34c2c1a` (canonical); поверх docs-коммит передачи
-> (см. `git log -1`); дерево чистое
+> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `7212090`
+> (№472: SEO/API noindex; перед ним `a5fbe2b` — Node-сервер/301, `34c2c1a` — canonical);
+> поверх docs-коммит передачи (см. `git log -1`); дерево чистое
 > (неотслеживаемые `design/frame-app`, `design/frame-desktop`, `design/frame-web` — макеты
 > дизайн-студии, НЕ трогать и НЕ коммитить). `origin/main` синхронизирован.
 >
@@ -72,6 +72,13 @@
 >   пересборки ~15 с был 503, затем прод: `www/terms?a=1` → 301 на apex, apex/`terms`/robots/sitemap/
 >   assets — 200, missing asset/ACME — 404, `api/health` — 200. **Откат:** `git revert a5fbe2b` + деплой fe
 >   (вернёт статическую `amvera.yaml`, уберёт `server.mjs`); предыдущая стабильная точка — `e211ea2`.
+> - №472 SEO/API (25.12): `apiSeoMiddleware` — `X-Robots-Tag: noindex, nofollow` на всех ответах API,
+>   `/robots.txt` `Disallow: /`; 3 новых теста, **Jest 72/726**, deploy be `ba3d624` (код `7212090`).
+>   Аудит плана: index уже имеет title/description/OG/Twitter/lang, canonical пока нет; `/auth/me`
+>   401 проглатывается, лендинг не блокирует; `/billing/plans` публичный; Terms/Privacy без h1/meta;
+>   sitemap 3 URL без lastmod. **Статический canonical в общий index.html до prerender не добавлять** —
+>   протечёт на Terms/Privacy/Login/Register; сначала отдельные HTML для `/`, `/terms`, `/privacy` +
+>   отдельный noindex `app.html` для SPA-fallback, затем canonical/JSON-LD/per-route мета.
 >   Публично подтверждены: apex/www — дубль 200 без редиректа, JS-only HTML, текущих robots/noindex-запретов
 >   нет, `/terms` и `/privacy` отдают мету главной; WAF/CrowdSec-блокировок не обнаружено. В GSC нет
 >   раздела «Файл robots.txt» (проверять API/заголовки), в Вебмастере вместо «Главного зеркала» —
@@ -130,8 +137,8 @@
 > eslint изменённых фронт-файлов и новых backend-файлов — 0 ошибок; в старых
 > `auth.service*.ts`/`email.service.ts`/`photos.service.ts` и backend-контроллерах остаются
 > baseline замечания no-unsafe/format, не из этих правок.
-> Деплой: `a5fbe2b` → Amvera fe `645e425`; backend с №471 `cab2eff` (код `2a9ead2`; перед ним №470:
-> `2e920f0`+`0c160b3` → be `bcf9867`, fe `e49ce16`; ранее fe `13172ef` — canonical).
+> Деплой: `7212090` → Amvera be `ba3d624`, fe `645e425` (код `a5fbe2b`); перед ним №471 backend
+> `cab2eff` (код `2a9ead2`; рядом ранее fe `13172ef` — canonical; до Node — `e211ea2`).
 >
 > **Ждёт владельца (сделать руками):**
 > 1. **SMTP:** пароль приложения заменён владельцем; письма уходят. При сбое — `npm --prefix backend run mail:check`
@@ -157,9 +164,10 @@
 >    не разрешили. Реквизиты будут через пару дней → затем `[УКАЗАТЬ]` в Terms/Privacy/оферту.
 >    ООО «КОНСУЛ» на 24.12 — не финальное юрлицо.
 >
-> **Продолжение №472 — SEO:** prerender публичных маршрутов с per-route мета; затем проверки
-> GSC/Вебмастера и переобход. 301 уже работает; техническая точка отката — `git revert a5fbe2b` +
-> деплой fe (стабильная статика `e211ea2`).
+> **Продолжение №472 — SEO:** prerender `/`, `/terms`, `/privacy` (отдельные HTML + per-route
+> title/description/canonical/JSON-LD, `app.html` noindex для SPA-fallback); только после этого
+> добавлять статический canonical в root-HTML. Затем GSC/Вебмастер и переобход. 301 уже работает;
+> откат Node: `git revert a5fbe2b` + деплой fe (стабильная статика `e211ea2`).
 > **Следующая новая задача — №473:** оферта и документы: вычистить `[УКАЗАТЬ]` в `Terms.tsx`/`Privacy.tsx`,
 > ссылка «Условия оплаты/оферта» в диалоге оплаты и в футере лендинга, чекбокс согласия при оплате
 > (реквизиты — когда владелец даст). Затем: **№474** 54-ФЗ и сверка оплат (статус чека, реестр
