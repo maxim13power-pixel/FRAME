@@ -1,15 +1,19 @@
 # ============================================================
-# FRAME frontend — конфигурация приложения на Amvera (№209)
-# Вариант B: фронт живёт в ОТДЕЛЬНОМ репозитории Amvera (окружение node / browser):
-#   git subtree push --prefix frontend amvera-fe main:master
-# Сборка: npm install && npm run build (tcs -b + vite build), в артефакты идёт dist/*.
+# FRAME frontend — конфигурация приложения на Amvera.
+# №472 (SEO): вместо чистой статики запускаем Node-сервер:
+# он раздаёт dist/ и делает 301 www.frame-app.ru → frame-app.ru.
+# Домены и SSL сохраняются при смене среды (подтверждено Amvera).
 # ============================================================
 meta:
   environment: node
   toolchain:
-    name: browser
+    name: npm
     version: 22
 
 build:
-  artifacts:
-    "dist/*": /
+  additionalCommands: npm run build
+
+run:
+  command: node server.mjs
+  containerPort: 3000
+  servicePort: 80
