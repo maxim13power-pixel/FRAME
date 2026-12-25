@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { TelegramAlertsService } from './common/alerts/telegram-alerts.service';
 import { AlertingExceptionFilter } from './common/filters/alerting-exception.filter';
 import { isUnsafeCookieRequestFromUntrustedOrigin } from './auth/session-cookie';
+import { apiSeoMiddleware } from './common/seo/api-seo.middleware';
 
 /** ⭐ №396: аварийные ситуации процесса — логируем, шлём алерт и завершаемся (платформа поднимет). */
 function installFatalHandlers(alerts: TelegramAlertsService): void {
@@ -61,6 +62,9 @@ async function bootstrap() {
     origin: allowedOrigins,
     credentials: true,
   });
+
+  // №472 (SEO): API-поддомен не индексируем; /robots.txt отдаём без Nest-роутинга.
+  app.use(apiSeoMiddleware);
 
   // ⭐ №413: за доверенным прокси (Amvera/Railway) правильный IP даёт req.ip.
   const trustProxyHops = process.env.TRUST_PROXY_HOPS?.trim();
