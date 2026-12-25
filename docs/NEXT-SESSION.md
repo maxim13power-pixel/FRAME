@@ -2,8 +2,8 @@
 
 > ## 🚦 СТАРТ НОВОГО ЧАТА — прочитать это первым (состояние на 25.12.2026, после №472)
 >
-> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `7212090`
-> (№472: SEO/API noindex; перед ним `a5fbe2b` — Node-сервер/301, `34c2c1a` — canonical);
+> **Репозиторий:** `C:\PROJECTS\frame-app`, ветка `main`, последний коммит кода — `97ab19c`
+> (№472: SEO/prerender; перед ним `7212090` — API noindex, `a5fbe2b` — Node-сервер/301);
 > поверх docs-коммит передачи (см. `git log -1`); дерево чистое
 > (неотслеживаемые `design/frame-app`, `design/frame-desktop`, `design/frame-web` — макеты
 > дизайн-студии, НЕ трогать и НЕ коммитить). `origin/main` синхронизирован.
@@ -65,7 +65,7 @@
 >   `Materials-9tiQSxr6.js`, `photoCompress-mepivkBY.js`.
 > - №472 SEO/canonical (24.12): владелец подтвердил apex `https://frame-app.ru/` как основной адрес.
 >   В `frontend/src/landing/useLandingMeta.ts` canonical фиксирован на apex (было `window.location.origin`);
->   на www теперь canonical тоже apex. Prerender публичных маршрутов и per-route мета — следующий этап.
+>   на www теперь canonical тоже apex. Prerender публичных маршрутов и per-route мета сделаны 25.12 (см. ниже).
 > - №472 SEO/301 (25.12): `frontend` переведён на Node (`frontend/server.mjs`, `frontend/amvera.yaml`):
 >   SPA-статика + **301 `www.frame-app.ru → https://frame-app.ru`** с сохранением path/query; ACME-путь
 >   не редиректится, внутренние хосты не трогаются. Код `a5fbe2b` → Amvera fe `645e425`; во время
@@ -104,19 +104,38 @@
 >   **24.12 ~21:45 переключено:** владелец удалил A api/www и TXT www, создал CNAME `api`/`www →
 >   edge.msk1.amvera.io`; Google DoH видит CNAME, `frame-app.ru`/`www`/`api/health` — 200. A-обход снят,
 >   схема штатная; `_amvera.*`, A @, MX, почтовые TXT, корневые verification TXT сохранены.
->   `www` пока 200, не 301; снова запросить поддержку про 301. Подтверждение www после удаления TXT
+>   `www` тогда был 200, не 301; **25.12 решено:** Node-сервер даёт 301 `www`→apex (см. выше). Подтверждение www после удаления TXT
 >   может сохраниться; при перепроверке — HTML-файл в `frontend/public`.
 >   **Ответ Amvera 20:42:** «Технические домены заблокированы регистратором. Привяжите на замену свой
 >   домен 2 уровня». CNAME может не восстановиться; A-обход `api`/`www` оставляем. Уточнить у поддержки:
 >   допустим ли A для поддоменов, есть ли новый CNAME-target, какой домен 2 уровня и для какого проекта.
 >   Не переносить API на отдельный домен без проработки cookie `SameSite=Lax`/same-site `frame-app.ru`,
->   OAuth, CORS и `VITE_API_BASE_URL` — иначе сломается вход. 301 ждёт решения по постоянной схеме.
+>   OAuth, CORS и `VITE_API_BASE_URL` — иначе сломается вход. **301 уже сделан 25.12 через
+>   Node-сервер; более ранние заметки об ожидании поддержки — история.**
 >   **20:45, публичный чат Amvera:** инцидент массовый, разбираются; «всё зависит от скорости реакции
 >   рег.ру», «домены 3 уровня привязаны к техническому домену»; позже — «рег.ру снёс домен», сроков нет,
 >   ищут альтернативы; домены 2 уровня не затронуты (A). A-обход api/www остаётся рабочим
 >   (`/`, `www`, `api/health` — 200), новый домен пока не покупать. Уточнить A для поддоменов/стабильность
 >   IP/новый CNAME-target; если A не поддержат — проектировать same-origin API (Node-прокси на
 >   `frame-app.ru`), а не отдельный домен для API.
+>
+> - №472 SEO/prerender (25.12): `frontend/scripts/prerender.mjs` (build-time, без браузера) генерирует
+>   `dist/index.html` (canonical `https://frame-app.ru/`, H1, текст, JSON-LD Organization+
+>   SoftwareApplication+FAQPage, тарифы из `/billing/plans` — plans=3), `dist/terms/index.html` и
+>   `dist/privacy/index.html` (свои title/description/canonical/H1), `dist/app.html` (noindex для
+>   остальных GET-маршрутов). `npm run build` = `tsc -b && vite build && node scripts/prerender.mjs`.
+>   `server.mjs`: `/`→root, `/terms`→terms, `/privacy`→privacy; `/terms/` и `/privacy/`→301 без слэша;
+>   остальные GET→app.html; статика/ACME/www→301 не изменены. Hero-текст вынесен в `content.ts`;
+>   Terms/Privacy — h1/h2 + `useDocumentMeta`; `useLandingMeta` снимает canonical/JSON-LD при уходе;
+>   публичные хуки снимают app-shell noindex. Sitemap: lastmod у 3 URL. Проверки: `npm run build` OK,
+>   tsc/eslint 0; локальные curl без JS (canonical/H1/JSON-LD/unique meta/noindex app/301), Chrome CDP:
+>   React монтируется на `/`, `/terms`, `/privacy`, `/login`; SPA `/`→`/terms` меняет title/canonical/H1,
+>   ошибок в консоли нет. Деплой `97ab19c` → fe `57a99b4` (503 21:48:38, в 21:48:52 уже новая версия).
+>   Прод: root 200 11 304 байта с canonical/H1/JSON-LD/планами; terms/privacy 200 с уникальной метой;
+>   `/login` app.html noindex; www 301; `/terms/`→301; sitemap 200 application/xml; api health 200,
+>   api robots 200 + X-Robots-Tag. **Ручное:** GSC/Яндекс — проверить опубликованную версию и запросить
+>   переобход ТОЛЬКО apex `/`, `/terms`, `/privacy`; www не запрашивать (он 301); переотправить sitemap;
+>   DNS/CNAME www/API, домены и SSL не трогать.
 >
 > **Проверки на 22–24.12:** backend `tsc --noEmit` 0, frontend `tsc --noEmit` + `tsc -b --force` 0,
 > `nest build` OK, **Jest 71 сьют / 723 теста**, `vite build` 18,13 с. Локальный `node dist/main`
@@ -137,8 +156,8 @@
 > eslint изменённых фронт-файлов и новых backend-файлов — 0 ошибок; в старых
 > `auth.service*.ts`/`email.service.ts`/`photos.service.ts` и backend-контроллерах остаются
 > baseline замечания no-unsafe/format, не из этих правок.
-> Деплой: `7212090` → Amvera be `ba3d624`, fe `645e425` (код `a5fbe2b`); перед ним №471 backend
-> `cab2eff` (код `2a9ead2`; рядом ранее fe `13172ef` — canonical; до Node — `e211ea2`).
+> Деплой: `97ab19c` → Amvera fe `57a99b4`, `7212090` → be `ba3d624`; перед ним fe `645e425` (код `a5fbe2b`),
+> backend №471 `cab2eff` (код `2a9ead2`; ранее fe `13172ef` — canonical; до Node — `e211ea2`).
 >
 > **Ждёт владельца (сделать руками):**
 > 1. **SMTP:** пароль приложения заменён владельцем; письма уходят. При сбое — `npm --prefix backend run mail:check`
@@ -156,18 +175,22 @@
 > 4. Глазами на устройствах: чип тарифа, «Лимиты тарифов» в `/admin` (фото + объём), тумблер подсказок,
 >    диалог оплаты, поворот «Как есть», «Активные ссылки» после истечения, пресеты фото
 >    «Сильно/Слабо/Как есть» и лимит 15 МБ, отсчёт Excel после выгрузки, лендинг с «2 объекта».
-> 5. **SEO:** `api`/`www` на CNAME `edge.msk1.amvera.io`; `www` 301 → apex работает через Node-сервер
->    (код `a5fbe2b`, fe `645e425`). `www` ранее подтверждён; TXT www удалён ради CNAME, при перепроверке
->    может понадобиться HTML-файл в `frontend/public`. В GSC/Вебмастере проверить, что `www` виден как
->    переадресация, и запросить переобход apex/terms/privacy.
+> 5. **SEO:** `api`/`www` на CNAME `edge.msk1.amvera.io`; `www` 301 → apex работает через Node-сервер.
+>    Prerender `/`, `/terms`, `/privacy` готов (код `97ab19c`, fe `57a99b4`): исходный HTML содержит текст,
+>    H1, canonical, мету, JSON-LD; `/login` app.html noindex. `www` ранее подтверждён; TXT www удалён ради
+>    CNAME, при перепроверке может понадобиться HTML-файл в `frontend/public`. В GSC проверить опубликованную
+>    версию и запросить индексирование ТОЛЬКО apex-URL (`/`, `/terms`, `/privacy`), переотправить sitemap;
+>    в Вебмастере — переобход этих же URL; `www` не запрашивать (301). DNS/CNAME/SSL не трогать.
 > 6. **Юридика (план изменён 24.12):** владелец открывает ИП на маму по АУСН через Т-Банк; СБ на себя
 >    не разрешили. Реквизиты будут через пару дней → затем `[УКАЗАТЬ]` в Terms/Privacy/оферту.
 >    ООО «КОНСУЛ» на 24.12 — не финальное юрлицо.
 >
-> **Продолжение №472 — SEO:** prerender `/`, `/terms`, `/privacy` (отдельные HTML + per-route
-> title/description/canonical/JSON-LD, `app.html` noindex для SPA-fallback); только после этого
-> добавлять статический canonical в root-HTML. Затем GSC/Вебмастер и переобход. 301 уже работает;
-> откат Node: `git revert a5fbe2b` + деплой fe (стабильная статика `e211ea2`).
+> **№472 SEO — готово, ждёт ручных действий:** prerender `/`, `/terms`, `/privacy` задеплоен (код
+> `97ab19c`, fe `57a99b4`), отдельные HTML + per-route title/description/canonical/H1/JSON-LD,
+> `app.html` noindex для SPA-fallback; 301 работает. Остались GSC/Яндекс: проверить опубликованную
+> версию и запросить переобход ТОЛЬКО apex-URL (`/`, `/terms`, `/privacy`), переотправить sitemap;
+> `www` не запрашивать. Не трогать DNS/CNAME/SSL. Откат Node: `git revert a5fbe2b` + деплой fe
+> (стабильная статика `e211ea2`); откат prerender — `git revert 97ab19c` + деплой fe.
 > **Следующая новая задача — №473:** оферта и документы: вычистить `[УКАЗАТЬ]` в `Terms.tsx`/`Privacy.tsx`,
 > ссылка «Условия оплаты/оферта» в диалоге оплаты и в футере лендинга, чекбокс согласия при оплате
 > (реквизиты — когда владелец даст). Затем: **№474** 54-ФЗ и сверка оплат (статус чека, реестр

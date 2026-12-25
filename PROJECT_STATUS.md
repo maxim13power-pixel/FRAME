@@ -7891,6 +7891,25 @@ Firefox поведение не меняется).
     Правильный порядок: сначала prerender отдельных HTML для `/`, `/terms`, `/privacy` + отдельный
     `app.html` c noindex для SPA-fallback, затем canonical/JSON-LD/per-route мета. Следующий шаг —
     prerender; 401-фикс не требуется.
+12. **25.12 — prerender `/`, `/terms`, `/privacy`:** `frontend/scripts/prerender.mjs` (build-time, без
+    браузера) после `vite build` читает те же данные `content.ts`/Terms/Privacy и пишет:
+    `dist/index.html` (H1, текст, canonical `https://frame-app.ru/`, JSON-LD `Organization`+
+    `SoftwareApplication`+`FAQPage`, 5 FAQ; тарифы из публичного `/billing/plans` — 3 шт.);
+    `dist/terms/index.html` и `dist/privacy/index.html` (свои title/description/canonical/H1, один h1);
+    `dist/app.html` — SPA-оболочка с `meta robots noindex, nofollow` для остальных GET-маршрутов.
+    `npm run build` = `tsc -b && vite build && node scripts/prerender.mjs`. `server.mjs`: `/` → root,
+    `/terms` → terms, `/privacy` → privacy; `/terms/` и `/privacy/` → 301 на формат без слэша; неизвестные
+    GET → `app.html`; статика/ACME/404/www→301 без изменений. Hero-текст вынесен в `content.ts`;
+    Terms/Privacy получили h1/h2 и `useDocumentMeta`; `useLandingMeta` снимает canonical/JSON-LD при уходе;
+    публичные хуки снимают app-shell noindex. `sitemap.xml` — `lastmod` у 3 URL.
+    **Проверки:** `npm run build` OK (`plans=3`), tsc 0, eslint 0. Локально curl без JS: canonical/H1/
+    JSON-LD, уникальная мета Terms/Privacy, `/login` noindex, `www` 301 с path/query, `/terms/`→301,
+    статика/ACME/404. Chrome CDP: React монтируется на `/`, `/terms`, `/privacy`, `/login`; SPA-переход
+    `/`→`/terms` меняет title/canonical/H1; ошибок в консоли нет. **Деплой:** `97ab19c` → Amvera fe
+    `57a99b4`; наблюдался 503 в 21:48:38, в 21:48:52 уже новый HTML. **Прод:** root 200 (11 304 байта,
+    canonical, h1=1, JSON-LD 3 типа/FAQ=5, планы); terms/privacy 200 с уникальной метой; `/login` 200
+    app-shell noindex; `www` 301; `/terms/`→301; sitemap `application/xml` с lastmod; `/robots.txt` 200;
+    `api/health` 200, `api/robots.txt` 200 с `Disallow: /` и `X-Robots-Tag: noindex, nofollow`.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.

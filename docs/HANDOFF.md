@@ -1038,12 +1038,26 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   внутренние хосты не редиректятся. Локально проверены 301, статика, ACME, 404. Прод: код `a5fbe2b`
   → Amvera fe `645e425`; пересборка ~15 с с 503, затем `www` 301→apex (в т.ч. `/terms?a=1`, `/robots.txt`),
   apex `/terms`/robots/sitemap/static — 200, missing asset/ACME — 404, API health — 200. **Откат:**
-  `git revert a5fbe2b` + деплой fe; стабильная точка до Node — `e211ea2`. Prerender — следующий SEO-этап.
+  `git revert a5fbe2b` + деплой fe; стабильная точка до Node — `e211ea2`.
   **API noindex (25.12):** `backend/src/common/seo/api-seo.middleware.ts` — `X-Robots-Tag: noindex, nofollow`
   на всех ответах API и `/robots.txt` с `Disallow: /`; подключён в `main.ts`. 3 теста, Jest 72/726,
   backend tsc/build OK; деплой `7212090` → be `ba3d624`. Проверено: `/robots.txt` 200 text/plain,
-  `/health` 200 + `x-robots-tag`. Prerender не начат; **не добавлять статический canonical в общий
-  `index.html` до отдельных prerender-HTML**: он протечёт на Terms/Privacy/Login/Register и др.
+  `/health` 200 + `x-robots-tag`.
+  **Prerender (25.12):** `frontend/scripts/prerender.mjs` (build-time, без браузера) генерирует
+  `dist/index.html` (canonical `https://frame-app.ru/`, H1, текст, JSON-LD Organization+
+  SoftwareApplication+FAQPage, тарифы из `/billing/plans`), `dist/terms/index.html` и
+  `dist/privacy/index.html` (свои title/description/canonical/H1), `dist/app.html` (noindex fallback).
+  `npm run build` включает скрипт. `server.mjs`: `/`→index, `/terms`→terms, `/privacy`→privacy;
+  `/terms/`/`/privacy/`→301 без слэша; остальные GET→app.html; www 301/статика/ACME без изменений.
+  Hero вынесен в `content.ts`; Terms/Privacy — `useDocumentMeta` и h1/h2; `useLandingMeta` снимает
+  canonical/JSON-LD при уходе; публичные хуки снимают app-shell noindex. Sitemap: lastmod у 3 URL.
+  Проверки: `npm run build` OK (plans=3), tsc/eslint 0; локальные curl и Chrome CDP (React монтируется,
+  SPA `/`→`/terms` меняет title/canonical/H1, консоль без ошибок). Деплой `97ab19c` → fe `57a99b4`
+  (короткий 503 21:48:38, 21:48:52 уже новая версия). Прод: root 200 11 304 байта с canonical/H1/
+  JSON-LD/планами; terms/privacy 200 с уникальной метой; `/login` app.html noindex; www 301;
+  sitemap 200 application/xml; api health 200, api robots 200 + X-Robots-Tag. **Ручное:** GSC/Яндекс —
+  проверить опубликованную версию и запросить переобход `/`, `/terms`, `/privacy` (www не запрашивать).
+  Не забыть: статический canonical добавлять только в отдельные prerender-HTML, не в общий shell.
 - §294 — **SEO: canonical лендинга на apex (№472, 24.12.2026)**:
   по SEO-аудиту подтверждён дубль apex/www (оба 200 без 301), JS-only HTML SPA, отсутствие canonical в статике,
   текущих noindex/robots-запретов нет; `/terms` и `/privacy` отдают мету главной. Владелец подтвердил apex
