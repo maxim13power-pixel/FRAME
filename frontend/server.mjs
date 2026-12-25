@@ -146,40 +146,6 @@ async function serveStatic(pathname, req, res) {
   return true;
 }
 
-async function sendIndex(req, res) {
-  let html;
-  try {
-    html = await readFile(resolve(DIST, 'index.html'));
-  } catch {
-    sendText(res, 500, 'dist/index.html not found');
-    return;
-  }
-
-  const etag = `W/"${html.length.toString(16)}-${Math.trunc((await stat(resolve(DIST, 'index.html'))).mtimeMs).toString(16)}"`;
-  const headers = {
-    ...SECURITY_HEADERS,
-    'Content-Type': 'text/html; charset=utf-8',
-    'Content-Length': html.length,
-    'Cache-Control': 'no-cache',
-    ETag: etag,
-  };
-
-  const ifNoneMatch = req.headers['if-none-match'];
-  if (
-    typeof ifNoneMatch === 'string' &&
-    ifNoneMatch.split(',').some((value) => value.trim() === etag)
-  ) {
-    const bodyless = { ...headers };
-    delete bodyless['Content-Length'];
-    res.writeHead(304, bodyless);
-    res.end();
-    return;
-  }
-
-  res.writeHead(200, headers);
-  res.end(req.method === 'HEAD' ? undefined : html);
-}
-
 async function handle(req, res) {
   const rawUrl = req.url ?? '/';
   let parsed;
@@ -192,6 +158,9 @@ async function handle(req, res) {
 
   const pathname = parsed.pathname;
   const isRead = req.method === 'GET' || req.method === 'HEAD';
+  // Единый формат публичных URL — без завершающего слэша (как в sitemap/canonical).
+  const publicPathname =
+    pathname === '/terms/' ? '/terms' : pathname === '/privacy/' ? '/privacy' : pathname;
 
   // ACME-путь не редиректим и не отдаём SPA-fallback.
   if (pathname.startsWith('/.well-known/acme-challenge/')) {
@@ -203,7 +172,7 @@ async function handle(req, res) {
 
   // Временный redirect только для публичного www; внутренние хосты не трогаем.
   if (hostOf(req) === WWW_HOST) {
-    const location = `${APEX_ORIGIN}${pathname}${parsed.search}`;
+    const location = `${APEX_ORIGIN}${publicPathname}${parsed.search}`;
     res.writeHead(301, {
       ...SECURITY_HEADERS,
       Location: location,
@@ -223,7 +192,28 @@ async function handle(req, res) {
     return;
   }
 
+  if (publicPathname !== pathname) {
+    res.writeHead(301, {
+      ...SECURITY_HEADERS,
+      Location: `${APEX_ORIGIN}${publicPathname}${parsed.search}`,
+      'Cache-Control': 'public, max-age=86400',
+    });
+    res.end();
+    return;
+  }
+
   if (await serveStatic(pathname, req, res)) return;
+
+  // Prerender-файлы публичных страниц из scripts/prerender.mjs.
+  const routeFile =
+    pathname === '/'
+      ? '/index.html'
+      : pathname === '/terms'
+        ? '/terms/index.html'
+        : pathname === '/privacy'
+          ? '/privacy/index.html'
+          : null;
+  if (routeFile && (await serveStatic(routeFile, req, res))) return;
 
   // Отсутствующий файл с расширением или /assets/* — это 404, а не SPA.
   const looksLikeAsset = pathname.startsWith('/assets/') || extname(pathname) !== '';
@@ -232,7 +222,9 @@ async function handle(req, res) {
     return;
   }
 
-  await sendIndex(req, res);
+  // Остальные маршруты — оболочка SPA с meta robots noindex (build-time app.html).
+  if (await serveStatic('/app.html', req, res)) return;
+  sendText(res, 500, 'app shell not found');
 }
 
 const server = createServer((req, res) => {

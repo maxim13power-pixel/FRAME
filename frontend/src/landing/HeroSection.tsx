@@ -23,19 +23,16 @@ export default function HeroSection() {
           <Box className="fl-hero-copy">
             <Typography className="fl-eyebrow">{HERO.eyebrow}</Typography>
             <Typography component="h1" id="fl-hero-title" className="fl-h1">
-              План и факт —{' '}
+              {HERO.title.start}{' '}
               <br className="fl-hero-br" />
               <Box component="span" className="fl-h1-accent">
-                по одной смете,
+                {HERO.title.accent}
               </Box>{' '}
               <br className="fl-hero-br" />
-              а не по чатам.
+              {HERO.title.end}
             </Typography>
 
-            <Typography className="fl-lead">
-              Фиксируйте объёмы с телефона, прикладывайте фото и видьте, где смета разошлась с
-              объектом. План и факт по деньгам и объёмам — без сводных таблиц.
-            </Typography>
+            <Typography className="fl-lead">{HERO.lead}</Typography>
 
             <Box component="ul" className="fl-checks" aria-label="Что важно">
               {HERO.bullets.map((bullet) => (
@@ -63,7 +60,7 @@ export default function HeroSection() {
                 variant="outlined"
                 className="fl-btn fl-btn-lg fl-btn-ghost"
               >
-                Посмотреть, как работает
+                {HERO.secondaryCta}
               </Button>
             </Box>
 

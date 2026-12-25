@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Paper, Typography, Button } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { SUPPORT_EMAIL } from '../utils/contacts'; // ⭐ №423: единый адрес поддержки
+import { useDocumentMeta } from '../seo/useDocumentMeta';
 
 // ⭐ ШАБЛОН пользовательского соглашения (не копипаст со Сметтера — свои реквизиты!).
 // TODO: перед релизом вписать реквизиты (ИП/ООО, ИНН, ОГРН, юрадрес, email поддержки).
@@ -25,30 +26,46 @@ const OPERATOR_DETAILS = `Оператор персональных данных
 Адрес: 443001, Самарская Область, г.о. Самара, г. Самара, ул. Братьев Коростелевых, д. 268, кв. 78
 Email: ${SUPPORT_EMAIL}`;
 
+export const TERMS_META = {
+  title: 'Условия обслуживания — FRAME',
+  description:
+    'Условия обслуживания сервиса FRAME: регистрация и аккаунт, права и обязанности сторон, оплата и подписка, ответственность.',
+  path: '/terms',
+} as const;
+
 const Terms: React.FC = () => {
   const navigate = useNavigate();
+  useDocumentMeta(TERMS_META);
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', p: 2 }}>
       <Paper elevation={0} sx={{ maxWidth: 800, mx: 'auto', p: 4, borderRadius: 3, my: 4 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>Условия обслуживания</Typography>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 1 }}>
+          Условия обслуживания
+        </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 3 }}>
           Последнее обновление: 19.09.2026
         </Typography>
         {SECTIONS.slice(0, -1).map((s) => (
           <Box key={s.title} sx={{ mb: 2 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{s.title}</Typography>
+            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
+              {s.title}
+            </Typography>
             <Typography variant="body2" color="text.secondary">{s.text}</Typography>
           </Box>
         ))}
         <Box sx={{ mb: 2 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Оператор персональных данных</Typography>
+          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
+            Оператор персональных данных
+          </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
             {OPERATOR_DETAILS}
           </Typography>
         </Box>
         {SECTIONS.slice(-1).map((s) => (
           <Box key={s.title} sx={{ mb: 2 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{s.title}</Typography>
+            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
+              {s.title}
+            </Typography>
             <Typography variant="body2" color="text.secondary">{s.text}</Typography>
           </Box>
         ))}
