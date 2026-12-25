@@ -1056,8 +1056,15 @@ npm run verify                           # tsc + jest + vite build (бэкенд
   (короткий 503 21:48:38, 21:48:52 уже новая версия). Прод: root 200 11 304 байта с canonical/H1/
   JSON-LD/планами; terms/privacy 200 с уникальной метой; `/login` app.html noindex; www 301;
   sitemap 200 application/xml; api health 200, api robots 200 + X-Robots-Tag. **Ручное:** GSC/Яндекс —
-  проверить опубликованную версию и запросить переобход `/`, `/terms`, `/privacy` (www не запрашивать).
-  Не забыть: статический canonical добавлять только в отдельные prerender-HTML, не в общий shell.
+  проверить опубликованную версию; сейчас можно запросить переобход `/`; `/terms` и `/privacy` — только
+  ПОСЛЕ №473 (сейчас в них заглушки); `www` не запрашивать; sitemap переотправить.
+  **Пост-релизная проверка 25.12:** soft-404 — несуществующий URL отдаёт 200 `app.html` с noindex (долг:
+  route manifest в `server.mjs`); Chrome CDP на `www` → после 301 final URL apex, один canonical apex,
+  React-текст/H1 рендерится без console errors; `www/terms/` — один 301 сразу на apex без слэша.
+  Prerender фиксирует цены/тексты на сборке (`/billing/plans`, timeout 4 с, fallback без карточек) →
+  меняем цены/тексты/реквизиты → redeploy fe. Не забыть: статический canonical добавлять только в
+  отдельные prerender-HTML, не в общий shell. Владелец: ИП 26.12, реквизиты Т-Банка 28–29.12, затем
+  полная юр. ревизия документов/обещаний и переработка лендинга (см. NEXT-SESSION №473).
 - §294 — **SEO: canonical лендинга на apex (№472, 24.12.2026)**:
   по SEO-аудиту подтверждён дубль apex/www (оба 200 без 301), JS-only HTML SPA, отсутствие canonical в статике,
   текущих noindex/robots-запретов нет; `/terms` и `/privacy` отдают мету главной. Владелец подтвердил apex

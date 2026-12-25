@@ -30,6 +30,14 @@ git remote add amvera-fe https://git.amvera.ru/<login>/<fe-slug>
 Поддомены `api`/`www` используют CNAME Amvera нового поколения `edge.msk1.amvera.io` (Москва-1)
 и TXT `_amvera.api`/`_amvera.www`; старый `edge.msk1.amvera.tech` заблокирован reg.ru.
 
+> **Runbook по prerender (`frontend/scripts/prerender.mjs`):** статические `dist/index.html`,
+> `dist/terms/index.html`, `dist/privacy/index.html` фиксируют тексты, H1, meta и JSON-LD **на момент
+> сборки**. Меняем `content.ts`, `Terms.tsx`, `Privacy.tsx` или цены в `/billing/plans` → пересобираем и
+> деплоим fe, иначе поисковики увидят старую версию. Тарифы на сборке берутся из публичного
+> `https://api.frame-app.ru/billing/plans` с таймаутом 4 с; при недоступности API статические карточки
+> тарифов не попадут (остальные тексты/мета/JSON-LD останутся), ошибка сборку не остановит. `app.html`
+> с noindex — только fallback прочих GET-маршрутов; root/terms/privacy его не получают.
+
 > ⚠️ Amvera: «На этапе сборки переменные окружения не доступны». Поэтому все `VITE_*`
 > живут в `frontend/.env.production` (закоммичен), а не в панели. Секретов там нет —
 > site key капчи публичен.

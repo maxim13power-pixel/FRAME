@@ -7910,6 +7910,17 @@ Firefox поведение не меняется).
     canonical, h1=1, JSON-LD 3 типа/FAQ=5, планы); terms/privacy 200 с уникальной метой; `/login` 200
     app-shell noindex; `www` 301; `/terms/`→301; sitemap `application/xml` с lastmod; `/robots.txt` 200;
     `api/health` 200, `api/robots.txt` 200 с `Disallow: /` и `X-Robots-Tag: noindex, nofollow`.
+13. **25.12 — пост-релизная проверка (два внешних агента + мои точечные проверки):** независимо
+    подтверждены 301, prerender, уникальная мета, H1, JSON-LD, noindex app-shell, sitemap и API robots.
+    Дополнительно: soft-404 — несуществующий URL отдаёт 200 `app.html` с noindex (чинить позже через
+    route manifest в `server.mjs`); в Chrome CDP заход на `www` (`/`, `/terms/`, `/privacy`) после 301
+    открывает apex, `canonical` ровно один и apex, React-текст/H1 рендерится, console errors нет;
+    `www/terms/` — один 301 сразу на `https://frame-app.ru/terms`. Цены/тексты/H1 prerender фиксируются
+    на сборке (`/billing/plans`, timeout 4 с, fallback без карточек) → после изменения цен, текстов,
+    реквизитов нужен redeploy fe; заметка в `docs/AMVERA.md`. Terms/Privacy пока содержат заглушки
+    `[УКАЗАТЬ]`/ООО «КОНСУЛ»: **не запрашивать переобход этих двух URL до №473**, `/` можно.
+    Владелец: подача на ИП 26.12, реквизиты Т-Банка ожидаются 28–29.12; затем доскональная юридическая
+    ревизия документов/обещаний на лендинге и небольшая переработка лендинга; записано в NEXT-SESSION.
 
 ПРОВЕРКИ:
 - frontend `tsc --noEmit` 0, `tsc -b --force` 0, `vite build` 24,29 с, eslint `useLandingMeta.ts` 0.
